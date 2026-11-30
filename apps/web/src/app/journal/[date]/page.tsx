@@ -17,6 +17,7 @@ import { RichEditor, type RichEditorHandle } from "@/components/rich-editor";
 import { Attachments } from "@/components/attachments";
 import { ReviewExport } from "@/components/review-export";
 import { useAutosave } from "@/lib/use-autosave";
+import { formatTimestamp } from "@/lib/timezone";
 import { useApi } from "@/lib/use-api";
 import { fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
 
@@ -122,7 +123,7 @@ function JournalDay({ date }: { date: string }) {
               <CardContent>
                 <EquityArea
                   data={data.intraday.map((p) => ({
-                    t: p.t.slice(11, 16),
+                    t: formatTimestamp(p.t, timeZone).slice(11, 16),
                     cumNetPnl: p.cumNetPnl,
                   }))}
                   height={200}
