@@ -7,8 +7,11 @@ export const parseMoney = (value: string | undefined): number => {
   // the average fill price is the second segment.
   const combined = text.match(/^(-?[\d.,]+)\/(-?[\d.,]+)$/);
   if (combined) text = combined[2]!;
+  // Strip currency symbols and spaces before reading the sign, so a minus or
+  // parentheses after the symbol ("$-1,234.56", "€-12,50", "$(45.20)") count.
+  text = text.replace(/[$€£\s]/g, "");
   const negative = /^\(.*\)$/.test(text) || text.startsWith("-");
-  text = text.replace(/[()$€£\s]/g, "").replace(/^-/, "");
+  text = text.replace(/[()]/g, "").replace(/^-/, "");
   // European decimal comma: "1.234,56" → "1234.56"; plain "12,5" → "12.5".
   if (/,\d{1,2}$/.test(text) && !/\.\d+$/.test(text)) {
     text = text.replace(/\./g, "").replace(",", ".");
