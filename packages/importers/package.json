@@ -1,6 +1,6 @@
 {
   "name": "@luxalgo/journal-importers",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Statement and export importers for the trade journal: broker CSVs, MetaTrader HTML statements, and one-click migration from TradeZella and Tradervue.",
   "license": "MIT",
   "type": "module",
