@@ -133,6 +133,33 @@ describe("parsing primitives survive the mess real exports contain", () => {
     expect(parseMoney("-12.5")).toBe(-12.5);
   });
 
+  it("a loss stays a loss wherever the currency symbol sits relative to the minus or parentheses", () => {
+    expect(parseMoney("-$5.00")).toBe(-5);
+    expect(parseMoney("($45.20)")).toBe(-45.2);
+    expect(parseMoney("$-1,234.56")).toBe(-1234.56);
+    expect(parseMoney("€-12,50")).toBe(-12.5);
+    expect(parseMoney("$ -5.00")).toBe(-5);
+    expect(parseMoney("$(45.20)")).toBe(-45.2);
+    expect(parseMoney("£-1.234,56")).toBe(-1234.56);
+  });
+
+  it("a TradeZella loss written as $-22.50 imports as a losing trade with positive fees", () => {
+    const csv = `Open Date,Close Date,Symbol,Side,Volume,Entry Price,Exit Price,Net P&L,Commissions
+2026-01-06 09:45:00,2026-01-06 09:52:00,TSLA,SHORT,10,$240.00,$242.00,$-22.50,$2.50`;
+    const result = parseAuto(csv, { timeZone: "UTC" })!;
+    const [trade] = buildRoundTrips(
+      result.executions.map((e, i) => ({
+        ...e,
+        id: `e${i}`,
+        accountId: "a",
+        source: "import" as const,
+      })),
+    );
+    expect(trade!.status).toBe("loss");
+    expect(trade!.netPnl).toBeCloseTo(-22.5, 2);
+    expect(trade!.fees).toBeCloseTo(2.5, 2);
+  });
+
   it("naive timestamps are interpreted in the trader's timezone, not the server's", () => {
     // 09:31 New York in January is 14:31 UTC.
     expect(parseTimestamp("2026-01-05 09:31:00", "America/New_York")).toBe(
