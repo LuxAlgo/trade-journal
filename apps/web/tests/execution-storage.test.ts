@@ -186,4 +186,21 @@ describe("execution storage preserves a coherent journal", () => {
     expect(db.select().from(executions).all()).toHaveLength(1);
     expect(db.select().from(trades).get()).toMatchObject({ notes: existing, status: "open" });
   });
+
+  it("closes a manual trade whose profit targets fill at the same price in the same minute", () => {
+    const at = (minute: string) => `2026-09-01T10:${minute}:00.000Z`;
+    const trade: ImportedExecution[] = [
+      { symbol: "TEST", side: "buy", quantity: 3, price: 100, fee: 0, executedAt: at("00") },
+      { symbol: "TEST", side: "sell", quantity: 1, price: 102, fee: 0, executedAt: at("05") },
+      { symbol: "TEST", side: "sell", quantity: 1, price: 102, fee: 0, executedAt: at("05") },
+      { symbol: "TEST", side: "sell", quantity: 1, price: 103, fee: 0, executedAt: at("15") },
+    ];
+    expect(insertExecutions("test", trade, "manual")).toMatchObject({ inserted: 4, duplicates: 0 });
+    expect(db.select().from(trades).all()).toEqual([
+      expect.objectContaining({ status: "win", openQuantity: 0, netPnl: 7 }),
+    ]);
+    // Saving the same form again records nothing new.
+    expect(insertExecutions("test", trade, "manual")).toMatchObject({ inserted: 0, duplicates: 4 });
+    expect(db.select().from(executions).all()).toHaveLength(4);
+  });
 });

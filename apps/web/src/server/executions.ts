@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { positionFillProblem, type ImportedExecution } from "@luxalgo/journal-importers";
 import { db, executions, accounts, trades } from "@/db";
-import { executionHash, newId, nowIso } from "./ids";
+import { executionHash, newId, nowIso, numberIdenticalFills } from "./ids";
 import { rebuildAccount } from "./rebuild";
 import { getJournalDefaults } from "./settings";
 import { defaultFee } from "@/lib/journal-defaults";
@@ -121,7 +121,13 @@ export const insertExecutions = (
     db.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, accountId)).get(),
     "Account not found.",
   );
-  const { usable, skipped, skippedReasons } = partitionExecutions(rows, source);
+  const partition = partitionExecutions(rows, source);
+  const { skipped, skippedReasons } = partition;
+  // A manual trade lists each leg once, so identical legs (say two profit
+  // targets filled at the same price in the same minute) are separate fills.
+  // Numbering them here keeps every leg; resubmitting the same form still
+  // deduplicates, because the copies number the same way again.
+  const usable = source === "manual" ? numberIdenticalFills(partition.usable) : partition.usable;
   requireValue(
     !usable.some((row) => row.ninjaTrader || row.importMetadata?.group?.startsWith("ninjatrader")),
     "NinjaTrader fills require the reviewed import endpoint.",

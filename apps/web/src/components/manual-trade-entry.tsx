@@ -40,10 +40,20 @@ export function ManualTradeEntry({ onSaved }: { onSaved: () => void }) {
   const setLeg = (index: number, patch: Partial<ManualLeg>) =>
     setLegs((current) => current.map((leg, i) => (i === index ? { ...leg, ...patch } : leg)));
 
-  const valid =
-    accountId &&
-    symbol &&
-    legs.some((leg) => leg.datetime && Number(leg.quantity) > 0 && leg.price !== "");
+  const complete = (leg: ManualLeg) =>
+    Boolean(leg.datetime) &&
+    Number(leg.quantity) > 0 &&
+    leg.price.trim() !== "" &&
+    Number.isFinite(Number(leg.price)) &&
+    (leg.fee.trim() === "" || Number.isFinite(Number(leg.fee)));
+  const started = (leg: ManualLeg) =>
+    Boolean(leg.datetime || leg.quantity.trim() || leg.price.trim() || leg.fee.trim());
+  // A leg that is filled in only partly must not be dropped silently: losing one
+  // exit leaves the trade open with its P&L missing from the totals.
+  const unfinished = legs.flatMap((leg, index) =>
+    started(leg) && !complete(leg) ? [index + 1] : [],
+  );
+  const valid = accountId && symbol && legs.some(complete) && unfinished.length === 0;
 
   const save = async () => {
     if (!valid || busy) return;
@@ -53,16 +63,14 @@ export function ManualTradeEntry({ onSaved }: { onSaved: () => void }) {
       await postJson("/api/executions", {
         accountId,
         ...(notes.trim() ? { notes } : {}),
-        executions: legs
-          .filter((leg) => leg.datetime && Number(leg.quantity) > 0 && leg.price !== "")
-          .map((leg) => ({
-            symbol,
-            side: leg.side,
-            quantity: Number(leg.quantity),
-            price: Number(leg.price),
-            fee: leg.fee === "" ? 0 : Number(leg.fee),
-            executedAt: new Date(leg.datetime).toISOString(),
-          })),
+        executions: legs.filter(complete).map((leg) => ({
+          symbol,
+          side: leg.side,
+          quantity: Number(leg.quantity),
+          price: Number(leg.price),
+          fee: leg.fee === "" ? 0 : Number(leg.fee),
+          executedAt: new Date(leg.datetime).toISOString(),
+        })),
       });
       onSaved();
     } catch (cause) {
@@ -166,6 +174,12 @@ export function ManualTradeEntry({ onSaved }: { onSaved: () => void }) {
           an open position.
         </p>
       </div>
+      {unfinished.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Finish or clear {unfinished.length === 1 ? "execution" : "executions"}{" "}
+          {unfinished.join(", ")}: each needs a date & time, a quantity and a price.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
