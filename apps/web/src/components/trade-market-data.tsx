@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Vela } from "@luxalgo/vela";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import {
@@ -23,6 +23,67 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { OptionSelect } from "./ui/option-select";
 
+const PREFS_STORAGE_KEY = "trade-journal:market-data-prefs:v1";
+const AUTOLOAD_STORAGE_KEY = "trade-journal:market-data-autoload:v1";
+
+type SymbolMarketPref = {
+  provider: string;
+  symbol: string;
+  dataset: string;
+  resolution: Resolution;
+  confirmed: boolean;
+};
+
+type MarketPrefsStore = {
+  lastProvider?: string;
+  bySymbol: Record<string, SymbolMarketPref>;
+};
+
+function readMarketPrefs(): MarketPrefsStore {
+  if (typeof window === "undefined") return { bySymbol: {} };
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return { bySymbol: {} };
+    const parsed = JSON.parse(raw) as Partial<MarketPrefsStore>;
+    return {
+      lastProvider: typeof parsed.lastProvider === "string" ? parsed.lastProvider : undefined,
+      bySymbol: parsed.bySymbol && typeof parsed.bySymbol === "object" ? parsed.bySymbol : {},
+    };
+  } catch {
+    return { bySymbol: {} };
+  }
+}
+
+function writeMarketPref(tradeSymbol: string, pref: SymbolMarketPref) {
+  if (typeof window === "undefined") return;
+  try {
+    const current = readMarketPrefs();
+    current.lastProvider = pref.provider;
+    current.bySymbol[tradeSymbol] = pref;
+    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage quota or private mode errors.
+  }
+}
+
+function readAutoLoadPref(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(AUTOLOAD_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeAutoLoadPref(enabled: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(AUTOLOAD_STORAGE_KEY, enabled ? "1" : "0");
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function TradeMarketData({
   trade,
   executions,
@@ -37,11 +98,17 @@ export function TradeMarketData({
   const { data: connections, error: connectionError } = useApi<{ connections: MarketConnection[] }>(
     "/api/market-data/connections",
   );
-  const available = connections?.connections.filter((connection) => connection.configured) ?? [];
+  const available = useMemo(
+    () => connections?.connections.filter((connection) => connection.configured) ?? [],
+    [connections],
+  );
   const [provider, setProvider] = useState("");
   const [symbol, setSymbol] = useState(trade.symbol);
   const [dataset, setDataset] = useState("");
   const [resolution, setResolution] = useState<Resolution>("1m");
+  const [autoLoad, setAutoLoad] = useState(false);
+  const hydrated = useRef(false);
+  const autoTriggered = useRef(false);
   const info = providerInfo(provider);
   const { data: csv } = useApi<{ datasets: MarketCsvDataset[] }>(
     info?.mode === "csv" ? "/api/market-data/csv" : null,
@@ -51,6 +118,31 @@ export function TradeMarketData({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setAutoLoad(readAutoLoadPref());
+  }, []);
+
+  useEffect(() => {
+    if (!available.length || hydrated.current) return;
+    hydrated.current = true;
+    const prefs = readMarketPrefs();
+    const savedPref = prefs.bySymbol[trade.symbol];
+    if (savedPref && available.some((item) => item.id === savedPref.provider)) {
+      setProvider(savedPref.provider);
+      setSymbol(savedPref.symbol || trade.symbol);
+      setDataset(savedPref.dataset || "");
+      if (savedPref.resolution in RESOLUTIONS) {
+        setResolution(savedPref.resolution);
+      }
+      setConfirmed(Boolean(savedPref.confirmed));
+    } else if (prefs.lastProvider && available.some((item) => item.id === prefs.lastProvider)) {
+      setProvider(prefs.lastProvider);
+    } else if (available[0] && available.length === 1) {
+      setProvider(available[0].id);
+    }
+  }, [available, trade.symbol]);
+
   useEffect(() => () => controller.current?.abort(), []);
   const invalidate = () => {
     controller.current?.abort();
@@ -58,8 +150,17 @@ export function TradeMarketData({
     setResult(null);
     setError("");
   };
-  const load = async () => {
-    if (!available.some((item) => item.id === provider) || (info?.datasets && !dataset)) return;
+  const load = useCallback(async () => {
+    const selectedInfo = providerInfo(provider);
+    if (!available.some((item) => item.id === provider) || (selectedInfo?.datasets && !dataset))
+      return;
+    writeMarketPref(trade.symbol, {
+      provider,
+      symbol,
+      dataset,
+      resolution,
+      confirmed,
+    });
     controller.current?.abort();
     const request = new AbortController();
     controller.current = request;
@@ -91,7 +192,26 @@ export function TradeMarketData({
     } finally {
       if (!request.signal.aborted) setBusy(false);
     }
-  };
+  }, [
+    available,
+    confirmed,
+    dataset,
+    provider,
+    refreshSaved,
+    resolution,
+    symbol,
+    trade.key,
+    trade.symbol,
+  ]);
+
+  useEffect(() => {
+    if (!autoLoad || autoTriggered.current || !trade.closedAt || !hydrated.current) return;
+    if (!provider || !symbol.trim() || !available.some((item) => item.id === provider)) return;
+    const selectedInfo = providerInfo(provider);
+    if (selectedInfo?.datasets && !dataset) return;
+    autoTriggered.current = true;
+    void load();
+  }, [autoLoad, available, dataset, load, provider, symbol, trade.closedAt]);
   return (
     <div className="space-y-3">
       <Card>
@@ -235,6 +355,22 @@ export function TradeMarketData({
                     Calculate and save MAE/MFE estimates for Reports. I confirm that this
                     instrument, price adjustments and quote currency match my fills and account (
                     {trade.currency}).
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={autoLoad}
+                    className="mt-0.5"
+                    onChange={(event) => {
+                      const next = event.target.checked;
+                      setAutoLoad(next);
+                      writeAutoLoadPref(next);
+                    }}
+                  />
+                  <span>
+                    Remember provider settings per symbol and auto-load candles when opening closed
+                    trades.
                   </span>
                 </label>
                 <p className="text-xs text-muted-foreground">
