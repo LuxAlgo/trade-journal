@@ -31,6 +31,7 @@ import { cn, fmtDuration, fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
 interface TradeRow {
   key: string;
   accountId: string;
+  currency: string;
   symbol: string;
   assetClass: string | null;
   contractMultiplier: number | null;
@@ -76,6 +77,7 @@ function Trades() {
     trades: TradeRow[];
     metrics: TradeMetrics;
     timeZone: string;
+    displayCurrency?: string;
   }>(`/api/trades?view=list&${query}`);
   const router = useRouter();
   const timeZone = data?.timeZone ?? "UTC";
@@ -178,7 +180,9 @@ function Trades() {
         id: "netPnl",
         accessorKey: "netPnl",
         header: "Net P&L",
-        cell: ({ getValue }) => <Pnl value={getValue<number>()} />,
+        cell: ({ row, getValue }) => (
+          <Pnl value={getValue<number>()} currency={row.original.currency} />
+        ),
       },
       {
         id: "roi",
@@ -195,9 +199,9 @@ function Trades() {
         id: "fees",
         accessorKey: "fees",
         header: "Fees",
-        cell: ({ getValue }) => (
+        cell: ({ row, getValue }) => (
           <span className="tnum text-muted-foreground">
-            <MonetaryValue>{fmtMoney(getValue<number>())}</MonetaryValue>
+            <MonetaryValue>{fmtMoney(getValue<number>(), row.original.currency)}</MonetaryValue>
           </span>
         ),
       },
@@ -310,7 +314,11 @@ function Trades() {
                 <CardTitle>Net cumulative P&L</CardTitle>
               </CardHeader>
               <CardContent>
-                <Pnl value={m.netPnl} className="text-xl font-semibold" />
+                <Pnl
+                  value={m.netPnl}
+                  currency={data?.displayCurrency}
+                  className="text-xl font-semibold"
+                />
                 <span className="ml-2 text-xs text-muted-foreground">{m.closedTrades} trades</span>
               </CardContent>
             </Card>
