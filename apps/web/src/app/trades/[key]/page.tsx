@@ -170,7 +170,11 @@ function TradeView({ tradeKey }: { tradeKey: string }) {
             <CardContent className="flex flex-wrap items-center gap-x-8 gap-y-3 py-4">
               <div>
                 <div className="text-xs text-muted-foreground">Net P&L</div>
-                <Pnl value={trade.netPnl} className="text-2xl font-semibold" />
+                <Pnl
+                  value={trade.netPnl}
+                  currency={trade.currency}
+                  className="text-2xl font-semibold"
+                />
               </div>
               <Badge
                 variant={
@@ -180,8 +184,8 @@ function TradeView({ tradeKey }: { tradeKey: string }) {
               >
                 {trade.status.toUpperCase()}
               </Badge>
-              <Meta label="Gross" value={fmtMoney(trade.grossPnl)} monetary />
-              <Meta label="Fees" value={fmtMoney(trade.fees)} monetary />
+              <Meta label="Gross" value={fmtMoney(trade.grossPnl, trade.currency)} monetary />
+              <Meta label="Fees" value={fmtMoney(trade.fees, trade.currency)} monetary />
               <Meta label="Volume" value={fmtNumber(trade.quantity, 4)} />
               <Meta label="Avg entry" value={fmtNumber(trade.avgEntry)} monetary />
               <Meta
@@ -250,7 +254,7 @@ function TradeView({ tradeKey }: { tradeKey: string }) {
                           <MonetaryValue>{fmtNumber(execution.price)}</MonetaryValue>
                         </TableCell>
                         <TableCell className="tnum text-muted-foreground">
-                          <MonetaryValue>{fmtMoney(execution.fee)}</MonetaryValue>
+                          <MonetaryValue>{fmtMoney(execution.fee, trade.currency)}</MonetaryValue>
                         </TableCell>
                       </TableRow>
                     ))}
