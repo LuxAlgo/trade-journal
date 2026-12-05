@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   createSortedRowModel,
@@ -78,12 +78,23 @@ function Trades() {
     timeZone: string;
   }>(`/api/trades?view=list&${query}`);
   const router = useRouter();
+  const searchParams = useSearchParams();
   const timeZone = data?.timeZone ?? "UTC";
   const [tagInput, setTagInput] = useState("");
   const [showColumns, setShowColumns] = useState(false);
-  const [page, setPage] = useState(0);
+  const parsedPage = Number.parseInt(searchParams.get("page") ?? "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage > 1 ? parsedPage - 1 : 0;
   const pageSize = 50;
-  useEffect(() => setPage(0), [query]);
+  const setPage = (nextPage: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextPage <= 0) {
+      params.delete("page");
+    } else {
+      params.set("page", String(nextPage + 1));
+    }
+    const nextQuery = params.toString();
+    router.replace(nextQuery ? `/trades?${nextQuery}` : "/trades", { scroll: false });
+  };
 
   const columns = useMemo<ColumnDef<typeof features, TradeRow>[]>(
     () => [
@@ -470,9 +481,14 @@ function Trades() {
                     <tr
                       key={row.id}
                       className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/50"
-                      onClick={() =>
-                        router.push(`/trades/${encodeURIComponent(row.original.key)}?${query}`)
-                      }
+                      onClick={() => {
+                        const currentQuery = searchParams.toString();
+                        router.push(
+                          currentQuery
+                            ? `/trades/${encodeURIComponent(row.original.key)}?${currentQuery}`
+                            : `/trades/${encodeURIComponent(row.original.key)}`,
+                        );
+                      }}
                     >
                       {row.getVisibleCells().map((cell) => (
                         <td key={cell.id} className="whitespace-nowrap px-2 py-2 align-middle">
