@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { alpaca } from "../src/server/market-data/alpaca";
 import { binance, coinbase } from "../src/server/market-data/public-crypto";
 import { oanda } from "../src/server/market-data/oanda";
+import { twelveData } from "../src/server/market-data/twelve-data";
 import { parseMarketCsv } from "../src/lib/market-csv";
 import { MAX_PAGES, readJson } from "../src/server/market-data/http";
 const from = Date.parse("2025-03-03T14:30:00Z");
@@ -161,6 +162,44 @@ describe("market data adapters", () => {
       }),
     );
     await expect(readJson("https://data.alpaca.markets/test")).rejects.toThrow("timed out");
+  });
+  it("fetches Twelve Data candles with Authorization header and quote currency", async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        meta: { symbol: "AAPL", interval: "1min", currency: "USD" },
+        values: [
+          {
+            datetime: "2025-03-03 14:31:00",
+            open: "102",
+            high: "106",
+            low: "101",
+            close: "105",
+            volume: "500",
+          },
+          {
+            datetime: "2025-03-03 14:30:00",
+            open: "100",
+            high: "105",
+            low: "95",
+            close: "102",
+            volume: "1000",
+          },
+        ],
+        status: "ok",
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const data = await twelveData.history(
+      { ...request, symbol: "AAPL" },
+      JSON.stringify({ apiKey: "fixture-td-key" }),
+    );
+    expect(data.bars).toHaveLength(2);
+    expect(data.bars[0]).toMatchObject({ time: from, open: 100, close: 102 });
+    expect(data.quoteCurrency).toBe("USD");
+    const calls = fetcher.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0]![0]).toContain("api.twelvedata.com/time_series");
+    expect(calls[0]![0]).not.toContain("fixture-td-key");
+    expect(calls[0]![1].headers).toMatchObject({ Authorization: "apikey fixture-td-key" });
   });
 });
 

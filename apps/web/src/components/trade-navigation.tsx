@@ -31,6 +31,12 @@ export function TradeNavigation({ tradeKey }: { tradeKey: string }) {
     `/api/trades/${encodeURIComponent(tradeKey)}/navigation?${query}&tradeScope=${scope}`,
   );
   const href = (key: string) => `${tradePath(key)}?${params.toString()}`;
+  const backParams = new URLSearchParams(query);
+  for (const key of ["page", "q", "side", "res", "notes", "unrev"]) {
+    const val = params.get(key);
+    if (val) backParams.set(key, val);
+  }
+  const backQuery = backParams.toString();
 
   return (
     <nav
@@ -38,7 +44,7 @@ export function TradeNavigation({ tradeKey }: { tradeKey: string }) {
       className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4"
     >
       <Button asChild variant="ghost" size="sm">
-        <Link href={`/trades?${query}`}>
+        <Link href={backQuery ? `/trades?${backQuery}` : "/trades"}>
           <ArrowLeft /> Back to trades
         </Link>
       </Button>

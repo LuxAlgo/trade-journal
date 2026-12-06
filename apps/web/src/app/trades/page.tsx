@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   createSortedRowModel,
@@ -13,7 +13,7 @@ import {
   sortFns,
   type ColumnDef,
 } from "@tanstack/react-table";
-import { ArrowUpDown, Check, Columns3, Download, Tag, Trash2 } from "lucide-react";
+import { ArrowUpDown, Check, Columns3, Download, Search, Tag, Trash2, X } from "lucide-react";
 import { dayKeyOf, netReturnOnEntry, type TradeMetrics } from "@luxalgo/journal-core";
 import { FilterBar, useFilters } from "@/components/filter-bar";
 import { Pnl } from "@/components/pnl";
@@ -32,6 +32,7 @@ interface TradeRow {
   key: string;
   accountId: string;
   symbol: string;
+  currency: string;
   assetClass: string | null;
   contractMultiplier: number | null;
   direction: "long" | "short";
@@ -47,6 +48,7 @@ interface TradeRow {
   executionCount: number;
   durationMs: number | null;
   rating: number | null;
+  notes: string | null;
   tags: string[];
   mistakes: string[];
   reviewed: boolean;
@@ -72,18 +74,73 @@ export default function TradesPage() {
 
 function Trades() {
   const { query } = useFilters();
-  const { data, error, refresh } = useApi<{
+  const { data, error, refresh } = 
+useApi<{
     trades: TradeRow[];
     metrics: TradeMetrics;
     timeZone: string;
+    displayCurrency?: string;
   }>(`/api/trades?view=list&${query}`);
   const router = useRouter();
+  const searchParams = useSearchParams();
   const timeZone = data?.timeZone ?? "UTC";
   const [tagInput, setTagInput] = useState("");
   const [showColumns, setShowColumns] = useState(false);
+
+  const searchQuery = searchParams.get("q") ?? "";
+  const rawSide = searchParams.get("side");
+  const sideFilter: "all" | "long" | "short" =
+    rawSide === "long" || rawSide === "short" ? rawSide : "all";
+  const rawRes = searchParams.get("res");
+  const statusFilter: "all" | "win" | "loss" =
+    rawRes === "win" || rawRes === "loss" ? rawRes : "all";
+  const onlyWithNotes = searchParams.get("notes") === "1";
+  const onlyUnreviewed = searchParams.get("unrev") === "1";
+
+  const updateListParam = (key: string, value: string | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (!value) params.delete(key);
+    else params.set(key, value);
+    const next = params.toString();
+    router.replace(next ? `/trades?${next}` : "/trades", { scroll: false });
+  };
+
+  const setSearchQuery = (v: string) => updateListParam("q", v || null);
+  const setSideFilter = (v: "all" | "long" | "short") =>
+    updateListParam("side", v === "all" ? null : v);
+  const setStatusFilter = (v: "all" | "win" | "loss") =>
+    updateListParam("res", v === "all" ? null : v);
+  const setOnlyWithNotes = (fn: (prev: boolean) => boolean) =>
+    updateListParam("notes", fn(onlyWithNotes) ? "1" : null);
+  const setOnlyUnreviewed = (fn: (prev: boolean) => boolean) =>
+    updateListParam("unrev", fn(onlyUnreviewed) ? "1" : null);
+
   const [page, setPage] = useState(0);
   const pageSize = 50;
-  useEffect(() => setPage(0), [query]);
+  useEffect(
+    () => setPage(0),
+    [query, searchQuery, sideFilter, statusFilter, onlyWithNotes, onlyUnreviewed],
+  );
+
+  const filteredTrades = useMemo(() => {
+    const source = data?.trades ?? EMPTY_TRADES;
+    const needle = searchQuery.trim().toLowerCase();
+    return source.filter((trade) => {
+      if (sideFilter !== "all" && trade.direction !== sideFilter) return false;
+      if (statusFilter !== "all" && trade.status !== statusFilter) return false;
+      if (onlyWithNotes && !trade.notes?.trim()) return false;
+      if (onlyUnreviewed && trade.reviewed) return false;
+      if (!needle) return true;
+      return (
+        trade.symbol.toLowerCase().includes(needle) ||
+        trade.openedAt.toLowerCase().includes(needle) ||
+        (trade.closedAt?.toLowerCase().includes(needle) ?? false) ||
+        (trade.notes?.toLowerCase().includes(needle) ?? false) ||
+        trade.tags.some((t) => t.toLowerCase().includes(needle)) ||
+        trade.mistakes.some((m) => m.toLowerCase().includes(needle))
+      );
+    });
+  }, [data?.trades, searchQuery, sideFilter, statusFilter, onlyWithNotes, onlyUnreviewed]);
 
   const columns = useMemo<ColumnDef<typeof features, TradeRow>[]>(
     () => [
@@ -178,7 +235,7 @@ function Trades() {
         id: "netPnl",
         accessorKey: "netPnl",
         header: "Net P&L",
-        cell: ({ getValue }) => <Pnl value={getValue<number>()} />,
+        cell: ({ row, getValue }) => <Pnl value={getValue<number>()} currency={row.original.currency} />,
       },
       {
         id: "roi",
@@ -195,9 +252,9 @@ function Trades() {
         id: "fees",
         accessorKey: "fees",
         header: "Fees",
-        cell: ({ getValue }) => (
+        cell: ({ row, getValue }) => (
           <span className="tnum text-muted-foreground">
-            <MonetaryValue>{fmtMoney(getValue<number>())}</MonetaryValue>
+            <MonetaryValue>{fmtMoney(getValue<number>(), row.original.currency)}</MonetaryValue>
           </span>
         ),
       },
@@ -263,7 +320,7 @@ function Trades() {
   const table = useTable({
     features,
     columns,
-    data: data?.trades ?? EMPTY_TRADES,
+    data: filteredTrades,
     getRowId: (row) => row.key,
     initialState: {
       sorting: [{ id: "closedAt", desc: true }],
@@ -310,7 +367,7 @@ function Trades() {
                 <CardTitle>Net cumulative P&L</CardTitle>
               </CardHeader>
               <CardContent>
-                <Pnl value={m.netPnl} className="text-xl font-semibold" />
+                <Pnl value={m.netPnl} currency={data?.displayCurrency} className="text-xl font-semibold" />
                 <span className="ml-2 text-xs text-muted-foreground">{m.closedTrades} trades</span>
               </CardContent>
             </Card>
@@ -348,6 +405,79 @@ function Trades() {
             </Card>
           </div>
         )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search symbol, date, notes, tags..."
+              className="h-9 pl-8 pr-8"
+              aria-label="Search trades"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center rounded-md border p-0.5">
+            {(["all", "long", "short"] as const).map((side) => (
+              <Button
+                key={side}
+                type="button"
+                variant={sideFilter === side ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-2.5 text-xs capitalize"
+                onClick={() => setSideFilter(side)}
+              >
+                {side === "all" ? "All sides" : side}
+              </Button>
+            ))}
+          </div>
+
+          <div className="flex items-center rounded-md border p-0.5">
+            {(["all", "win", "loss"] as const).map((st) => (
+              <Button
+                key={st}
+                type="button"
+                variant={statusFilter === st ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-2.5 text-xs capitalize"
+                onClick={() => setStatusFilter(st)}
+              >
+                {st === "all" ? "All results" : st}
+              </Button>
+            ))}
+          </div>
+
+          <Button
+            type="button"
+            variant={onlyWithNotes ? "secondary" : "outline"}
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => setOnlyWithNotes((prev) => !prev)}
+          >
+            Has notes
+          </Button>
+
+          <Button
+            type="button"
+            variant={onlyUnreviewed ? "secondary" : "outline"}
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => setOnlyUnreviewed((prev) => !prev)}
+          >
+            Unreviewed
+          </Button>
+        </div>
 
         {showColumns && (
           <Card>
@@ -470,9 +600,14 @@ function Trades() {
                     <tr
                       key={row.id}
                       className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/50"
-                      onClick={() =>
-                        router.push(`/trades/${encodeURIComponent(row.original.key)}?${query}`)
-                      }
+                      onClick={() => {
+                        const current = searchParams.toString();
+                        router.push(
+                          current
+                            ? `/trades/${encodeURIComponent(row.original.key)}?${current}`
+                            : `/trades/${encodeURIComponent(row.original.key)}`,
+                        );
+                      }}
                     >
                       {row.getVisibleCells().map((cell) => (
                         <td key={cell.id} className="whitespace-nowrap px-2 py-2 align-middle">
