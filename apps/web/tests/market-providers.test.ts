@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { alpaca } from "../src/server/market-data/alpaca";
 import { binance, coinbase } from "../src/server/market-data/public-crypto";
 import { oanda } from "../src/server/market-data/oanda";
+import { yahooFinance } from "../src/server/market-data/yahoo";
 import { parseMarketCsv } from "../src/lib/market-csv";
 import { MAX_PAGES, readJson } from "../src/server/market-data/http";
 const from = Date.parse("2025-03-03T14:30:00Z");
@@ -147,6 +148,39 @@ describe("market data adapters", () => {
     );
     expect(calls[0]![0]).toContain("alignmentTimezone=UTC");
     expect(calls[0]![1].headers).toMatchObject({ Authorization: "Bearer fixture-token" });
+  });
+  it("normalizes Yahoo Finance chart arrays, skips null intervals and preserves currency", async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        chart: {
+          result: [
+            {
+              meta: { symbol: "HY9H.F", currency: "EUR" },
+              timestamp: [from / 1000, (from + 60_000) / 1000],
+              indicators: {
+                quote: [
+                  {
+                    open: [142.5, null],
+                    high: [144.0, null],
+                    low: [141.8, null],
+                    close: [143.2, null],
+                    volume: [1200, null],
+                  },
+                ],
+              },
+            },
+          ],
+          error: null,
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const data = await yahooFinance.history({ ...request, symbol: "HY9H.F" }, "");
+    expect(data.bars).toHaveLength(1);
+    expect(data.bars[0]).toMatchObject({ time: from, open: 142.5, close: 143.2, volume: 1200 });
+    expect(data.quoteCurrency).toBe("EUR");
+    const calls = fetcher.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0]![0]).toContain("finance.yahoo.com");
   });
   it("does not relay upstream error bodies or credentials", async () => {
     vi.stubGlobal(
