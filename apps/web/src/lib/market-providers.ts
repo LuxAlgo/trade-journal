@@ -88,6 +88,16 @@ export const MARKET_PROVIDERS: ProviderInfo[] = [
     ],
   },
   {
+    id: "twelve-data",
+    name: "Twelve Data",
+    mode: "credentials",
+    description:
+      "Stocks, ETFs, indices and forex historical candles. Free tier includes 800 requests/day and intraday bars.",
+    symbolHint:
+      "Use a Twelve Data symbol such as AAPL, SPY, DAX, EUR/USD, or SAP:XETR for European exchanges.",
+    fields: [{ key: "apiKey", label: "API key", environmentKey: "TWELVE_DATA_API_KEY" }],
+  },
+  {
     id: "market-csv",
     name: "Market data CSV",
     mode: "csv",
