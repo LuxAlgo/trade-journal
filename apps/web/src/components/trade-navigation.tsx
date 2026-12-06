@@ -32,8 +32,10 @@ export function TradeNavigation({ tradeKey }: { tradeKey: string }) {
   );
   const href = (key: string) => `${tradePath(key)}?${params.toString()}`;
   const backParams = new URLSearchParams(query);
-  const pageParam = params.get("page");
-  if (pageParam) backParams.set("page", pageParam);
+  for (const key of ["page", "q", "side", "res", "notes", "unrev"]) {
+    const val = params.get(key);
+    if (val) backParams.set(key, val);
+  }
   const backQuery = backParams.toString();
 
   return (
@@ -46,7 +48,6 @@ export function TradeNavigation({ tradeKey }: { tradeKey: string }) {
           <ArrowLeft /> Back to trades
         </Link>
       </Button>
-
       <div className="flex flex-wrap items-center gap-2">
         <Select
           value={scope}

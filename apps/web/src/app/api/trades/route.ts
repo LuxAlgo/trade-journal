@@ -37,6 +37,7 @@ export const GET = handler(async (request: Request) => {
       const { notes, exitsJson, executionIdsJson, tagsJson, mistakesJson, ...summary } = row;
       return {
         ...(listView ? summary : row),
+        notes: notes ?? null,
         contractMultiplier: trades[index]?.contractMultiplier ?? null,
         tags: trades[index]?.annotations?.tags ?? [],
         mistakes: trades[index]?.annotations?.mistakes ?? [],
@@ -46,3 +47,4 @@ export const GET = handler(async (request: Request) => {
     metrics,
   });
 });
+
