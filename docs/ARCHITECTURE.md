@@ -161,8 +161,9 @@ Every source of fills ends in `insertExecutions`, then a rebuild of the account'
    SHA-256 over symbol, side, quantity, price, time and the history group.
 7. **Rebuild** (`server/rebuild.ts`): loads every fill of the account, runs core
    `buildRoundTrips` (FIFO, LIFO or weighted average; global symbol multipliers), upserts each
-   trade by its key `account|symbol|direction|openedAt[|import:group]` keeping annotation
-   columns, and deletes trades whose key no longer exists.
+   trade by its key `account|symbol|direction|openedAt[|import:group]` (plus `|1`, `|2`, … when
+   two cycles share that key) keeping annotation columns, and deletes trades whose key no longer
+   exists.
 8. **Corrections** (`server/fill-corrections.ts`): edit, add or remove a fill, rebuild, and move
    annotations and references to the new trade key. Account transfers (`server/account-data.ts`)
    do the same. Imports, sync and manual entry do not (see hotspots).
@@ -308,8 +309,8 @@ resolve a conflict there, and the files each add-on owns. In short:
 
 ## Tests and coverage
 
-- 170 test files and 1,624 tests: 152 files in `apps/web/tests`, 14 in `packages/core/tests`,
-  6 in `packages/importers/tests` (jsdom where components render). Titles state product
+- 170 test files and 1,624 tests: 152 files in `apps/web/tests`, 13 in `packages/core/tests`,
+  5 in `packages/importers/tests` (jsdom where components render). Titles state product
   invariants, as CONTRIBUTING asks.
 - There is no coverage tool in the repo. As a proxy, the share of source files that some test
   imports directly (indirect coverage through API routes is not counted):
@@ -323,10 +324,10 @@ resolve a conflict there, and the files each add-on owns. In short:
   | `apps/web/src/app`        | 99 / 144                 | 46%                           |
   | `apps/web/src/components` | 46 / 156                 | 36%                           |
 
-- The largest files no test imports: `app/charts/page.tsx` (2,648 lines),
-  `components/analysis-chart.tsx` (1,523), `components/prop-firm-tracker.tsx` (1,237),
-  `components/backtest/session-workspace.tsx` (1,099), `app/page.tsx` (952),
-  `app/video-intelligence/page.tsx` (903), `components/chart-overlays.ts` (653).
+- The largest files no test imports: `app/charts/page.tsx` (2,647 lines),
+  `components/analysis-chart.tsx` (1,522), `components/prop-firm-tracker.tsx` (1,236),
+  `components/backtest/session-workspace.tsx` (1,098), `app/page.tsx` (951),
+  `app/video-intelligence/page.tsx` (902), `components/chart-overlays.ts` (652).
 - Tests of the Vela patches use hand-made fakes, not the real Vela renderer.
 
 ## Quality hotspots
@@ -359,8 +360,10 @@ Ordered by risk. Each was confirmed in the code at `fecc5fb`.
 6. **Market-data cache misses for Yahoo and OKX.** `transport.ts` decides a page is history from
    `end`, `to` or `endTime`; Yahoo pages use `period2` and OKX pages `after`, so their finished
    candles expire after 15 s instead of the documented hour. Yahoo is the most throttled source.
-7. **Backtest progress can be lost.** The session's `pagehide` save uses `keepalive` without the
-   64 KB size guard the other autosaves have, and its 700 ms debounce restarts on every revealed
+7. **Backtest progress can be lost.** The session's `pagehide` save uses `keepalive` with no size
+   guard, so a body over the browsers' 64 KB keepalive limit is dropped; the other autosaves
+   guard at 50,000 characters (`lib/use-autosave.ts`) and 60,000
+   (`components/chart-workspace.tsx`). Its 700 ms debounce restarts on every revealed
    candle, so nothing saves while playing fast.
 8. **Unbounded growth.** Chart snapshot rows (with PNGs up to 4 MB) are never pruned; YouTube
    transcripts are kept until their channel is removed, and `SELECT v.*`
