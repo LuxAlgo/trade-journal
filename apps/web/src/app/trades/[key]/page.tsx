@@ -365,10 +365,20 @@ function AnnotationsCard({
               <Input
                 value={stopLoss}
                 onChange={(event) => {
-                  setStopLoss(event.target.value);
-                  debounced({
-                    stopLoss: event.target.value === "" ? null : Number(event.target.value),
-                  });
+                  const raw = event.target.value;
+                  setStopLoss(raw);
+                  const normalized = raw.trim().replace(",", ".");
+                  const parsed = normalized === "" ? null : Number(normalized);
+                  if (parsed === null || Number.isFinite(parsed)) {
+                    debounced({ stopLoss: parsed });
+                  }
+                }}
+                onBlur={() => {
+                  const normalized = stopLoss.trim().replace(",", ".");
+                  const parsed = normalized === "" ? null : Number(normalized);
+                  if (parsed === null || Number.isFinite(parsed)) {
+                    void onPatch({ stopLoss: parsed });
+                  }
                 }}
                 placeholder="planned stop"
                 inputMode="decimal"
@@ -381,10 +391,20 @@ function AnnotationsCard({
               <Input
                 value={profitTarget}
                 onChange={(event) => {
-                  setProfitTarget(event.target.value);
-                  debounced({
-                    profitTarget: event.target.value === "" ? null : Number(event.target.value),
-                  });
+                  const raw = event.target.value;
+                  setProfitTarget(raw);
+                  const normalized = raw.trim().replace(",", ".");
+                  const parsed = normalized === "" ? null : Number(normalized);
+                  if (parsed === null || Number.isFinite(parsed)) {
+                    debounced({ profitTarget: parsed });
+                  }
+                }}
+                onBlur={() => {
+                  const normalized = profitTarget.trim().replace(",", ".");
+                  const parsed = normalized === "" ? null : Number(normalized);
+                  if (parsed === null || Number.isFinite(parsed)) {
+                    void onPatch({ profitTarget: parsed });
+                  }
                 }}
                 placeholder="planned target"
                 inputMode="decimal"
