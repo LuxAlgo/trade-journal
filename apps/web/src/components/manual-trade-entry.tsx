@@ -42,23 +42,20 @@ export function ManualTradeEntry({ onSaved }: { onSaved: () => void }) {
   const setLeg = (index: number, patch: Partial<ManualLeg>) =>
     setLegs((current) => current.map((leg, i) => (i === index ? { ...leg, ...patch } : leg)));
 
-  // A leg left blank is ignored; one filled in part stops the save instead of being dropped
-  // (an exit without its price would save the trade as still open).
-  const complete = (leg: ManualLeg) => {
-    const quantity = Number(leg.quantity);
-    const fee = leg.fee === "" ? 0 : Number(leg.fee);
-    return (
-      Boolean(leg.datetime) &&
-      Number.isFinite(quantity) &&
-      quantity > 0 &&
-      leg.price.trim() !== "" &&
-      Number.isFinite(Number(leg.price)) &&
-      Number.isFinite(fee)
-    );
-  };
-  const blank = (leg: ManualLeg) => !leg.datetime && !leg.quantity && !leg.price && !leg.fee;
-  const incomplete = legs.flatMap((leg, i) => (blank(leg) || complete(leg) ? [] : [i + 1]));
-  const valid = accountId && symbol && legs.some(complete) && incomplete.length === 0;
+  const complete = (leg: ManualLeg) =>
+    Boolean(leg.datetime) &&
+    Number(leg.quantity) > 0 &&
+    leg.price.trim() !== "" &&
+    Number.isFinite(Number(leg.price)) &&
+    (leg.fee.trim() === "" || Number.isFinite(Number(leg.fee)));
+  const started = (leg: ManualLeg) =>
+    Boolean(leg.datetime || leg.quantity.trim() || leg.price.trim() || leg.fee.trim());
+  // A leg that is filled in only partly must not be dropped silently: losing one
+  // exit leaves the trade open with its P&L missing from the totals.
+  const unfinished = legs.flatMap((leg, index) =>
+    started(leg) && !complete(leg) ? [index + 1] : [],
+  );
+  const valid = accountId && symbol && legs.some(complete) && unfinished.length === 0;
 
   const save = async () => {
     if (!valid || busy) return;
@@ -182,6 +179,12 @@ export function ManualTradeEntry({ onSaved }: { onSaved: () => void }) {
           )}
         </p>
       </div>
+      {unfinished.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Finish or clear {unfinished.length === 1 ? "execution" : "executions"}{" "}
+          {unfinished.join(", ")}: each needs a date & time, a quantity and a price.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

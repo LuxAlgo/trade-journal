@@ -20,13 +20,17 @@ export interface ImportedExecution {
   /** Source identity and reconstruction facts; `id` and `group` are part of the dedup hash. */
   importMetadata?: ImportMetadata;
   /**
-   * Reconstruction facts (trade grouping, order among fills at the same instant,
-   * reported P&L) for formats whose fills were deduplicated by their economics
-   * alone before these facts existed. The journal stores them like
-   * `importMetadata`, but they stay out of the dedup hash, so files imported
-   * earlier still match the rows they saved. Ignored when `importMetadata` is set.
+   * Numbers the later copies of an identical fill (1 for the second copy) from a
+   * source without fill IDs, so genuine partial fills sharing symbol, side, size,
+   * price and time are each kept. The first copy has none.
    */
-  reconstruction?: ReconstructionFacts;
+  occurrence?: number;
+  /**
+   * The quantity a broker reported for a fill the journal keeps only in part,
+   * because the rest closed a position opened before the broker's history.
+   * The content hash uses it, so the fill still deduplicates on later syncs.
+   */
+  hashQuantity?: number;
   /** Untrusted export labels are resolved to saved source IDs by the import review. */
   ninjaTrader?: {
     sourceKey: string;
