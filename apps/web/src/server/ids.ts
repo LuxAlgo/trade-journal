@@ -19,23 +19,32 @@ export const executionHash = (execution: {
   executedAt: string;
   importMetadata?: { id: string; group?: string };
   occurrence?: number;
-}): string =>
-  createHash("sha256")
+}): string => {
+  const isOrderIdKeyed =
+    typeof execution.importMetadata?.group === "string" &&
+    execution.importMetadata.group.includes('"orders"');
+
+  return createHash("sha256")
     .update(
-      [
-        execution.symbol,
-        execution.side,
-        (execution.hashQuantity ?? execution.quantity).toPrecision(12),
-        execution.price.toPrecision(12),
-        execution.executedAt,
-        ...(execution.importMetadata
-          ? ["history", execution.importMetadata.group ?? "", execution.importMetadata.id]
-          : []),
-        ...(execution.occurrence ? ["occurrence", String(execution.occurrence)] : []),
-      ].join("|"),
+      isOrderIdKeyed
+        ? ["order-id-dedup", execution.importMetadata!.group!, execution.importMetadata!.id].join(
+            "|",
+          )
+        : [
+            execution.symbol,
+            execution.side,
+            (execution.hashQuantity ?? execution.quantity).toPrecision(12),
+            execution.price.toPrecision(12),
+            execution.executedAt,
+            ...(execution.importMetadata
+              ? ["history", execution.importMetadata.group ?? "", execution.importMetadata.id]
+              : []),
+            ...(execution.occurrence ? ["occurrence", String(execution.occurrence)] : []),
+          ].join("|"),
     )
     .digest("hex")
     .slice(0, 32);
+};
 
 /**
  * Fills carrying no fill ID (broker SDK trades, manual entry) can repeat
