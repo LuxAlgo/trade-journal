@@ -17,10 +17,17 @@ import { AccountSelector } from "./account-selector";
 export const useFilters = () => {
   const params = useSearchParams();
   const { data } = useApi<{ timeZone: string }>("/api/settings");
-  const range = params.get("range") ?? "all",
-    timeZone = data?.timeZone ?? "UTC";
+  const timeZone = data?.timeZone ?? "UTC";
   return useMemo(() => {
-    const f = readFilters(new URLSearchParams(params.toString()));
+    const f = readFilters(params);
+    const requestedRange = params.get("range");
+    const range =
+      (requestedRange === null || requestedRange === "all") && (f.from || f.to)
+        ? "custom"
+        : (requestedRange ?? "all");
+    // Page links carry the preset. API requests carry its resolved date bounds.
+    const navigation = new URLSearchParams(Object.entries(f));
+    if (requestedRange !== null) navigation.set("range", range);
     const today = dayKeyOf(new Date().toISOString(), timeZone);
     if (range === "ytd") {
       f.from = `${today.slice(0, 4)}-01-01`;
@@ -38,9 +45,10 @@ export const useFilters = () => {
       range,
       timeZone,
       values: f,
+      navigationQuery: navigation.toString(),
       query: new URLSearchParams(Object.entries(f).filter(([, v]) => Boolean(v))).toString(),
     };
-  }, [params, range, timeZone]);
+  }, [params, timeZone]);
 };
 export type Filters = ReturnType<typeof useFilters>;
 export function FilterBar({ title, actions }: { title: string; actions?: React.ReactNode }) {
@@ -75,6 +83,7 @@ export function FilterBar({ title, actions }: { title: string; actions?: React.R
                 <Button
                   key={range}
                   variant={filters.range === range ? "secondary" : "ghost"}
+                  aria-pressed={filters.range === range}
                   size="sm"
                   className="h-7 px-2 text-xs"
                   onClick={() => {

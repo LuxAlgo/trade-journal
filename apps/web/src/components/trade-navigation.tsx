@@ -23,7 +23,7 @@ interface TradeNavigationData {
 }
 
 export function TradeNavigation({ tradeKey }: { tradeKey: string }) {
-  const { query } = useFilters();
+  const { query, navigationQuery } = useFilters();
   const params = useSearchParams();
   const router = useRouter();
   const scope = params.get("tradeScope") === "account" ? "account" : "all";
@@ -38,7 +38,7 @@ export function TradeNavigation({ tradeKey }: { tradeKey: string }) {
       className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4"
     >
       <Button asChild variant="ghost" size="sm">
-        <Link href={`/trades?${query}`}>
+        <Link href={`/trades?${navigationQuery}`}>
           <ArrowLeft /> Back to trades
         </Link>
       </Button>

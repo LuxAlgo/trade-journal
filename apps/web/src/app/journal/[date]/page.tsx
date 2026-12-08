@@ -51,7 +51,7 @@ export default function JournalDayPage({ params }: { params: Promise<{ date: str
 }
 
 function JournalDay({ date }: { date: string }) {
-  const { query, values: filters, timeZone } = useFilters();
+  const { query, navigationQuery, values: filters, timeZone } = useFilters();
   const { data, error } = useApi<DayPayload>(`/api/journal/${date}?${query}`);
   const [note, setNote] = useState<string | null>(null);
   const noteEditor = useRef<RichEditorHandle>(null);
@@ -141,7 +141,7 @@ function JournalDay({ date }: { date: string }) {
                 {data.trades.map((trade) => (
                   <Link
                     key={trade.key}
-                    href={`/trades/${encodeURIComponent(trade.key)}?${query}`}
+                    href={`/trades/${encodeURIComponent(trade.key)}?${navigationQuery}`}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/60"
                   >
                     <span className="flex items-center gap-2">
