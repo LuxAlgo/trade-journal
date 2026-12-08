@@ -93,7 +93,7 @@ export default function DashboardPage() {
 }
 
 function Dashboard() {
-  const { query } = useFilters();
+  const { query, navigationQuery } = useFilters();
   const { data, loading, error, refresh } = useApi<StatsPayload>(`/api/stats?${query}`);
 
   return (
@@ -105,6 +105,7 @@ function Dashboard() {
         error={error}
         refresh={refresh}
         query={query}
+        navigationQuery={navigationQuery}
       />
     </>
   );
@@ -116,12 +117,14 @@ function DashboardContent({
   error,
   refresh,
   query,
+  navigationQuery,
 }: {
   data: StatsPayload | null;
   loading: boolean;
   error: string | null;
   refresh: () => void;
   query: string;
+  navigationQuery: string;
 }) {
   if (loading && !data) return <DashboardSkeleton />;
   if (!data)
@@ -497,7 +500,7 @@ function DashboardContent({
                     )}
                   </CardTitle>
                   <Link
-                    href={`/calendar?${query}`}
+                    href={`/calendar?${navigationQuery}`}
                     className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
                   >
                     Full calendar
@@ -539,7 +542,7 @@ function DashboardContent({
                       {data.recentTrades.map((trade) => (
                         <Link
                           key={trade.key}
-                          href={`/trades/${encodeURIComponent(trade.key)}?${query}`}
+                          href={`/trades/${encodeURIComponent(trade.key)}?${navigationQuery}`}
                           className="dashboard-activity-row flex items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-accent/60"
                         >
                           <span className="flex items-center gap-2">

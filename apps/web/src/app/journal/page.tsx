@@ -36,7 +36,7 @@ export default function JournalPage() {
 }
 
 function Journal() {
-  const { query, timeZone } = useFilters();
+  const { query, navigationQuery, timeZone } = useFilters();
   const { data, error, refresh } = useApi<{ days: JournalDay[] }>(`/api/journal?${query}`);
   // Reset the visible window immediately when filters change. Keep every day
   // available without mounting years of cards on the first render.
@@ -50,7 +50,7 @@ function Journal() {
         title="Daily journal"
         actions={
           <Link
-            href={`/journal/${dayKeyOf(new Date().toISOString(), timeZone)}?${query}`}
+            href={`/journal/${dayKeyOf(new Date().toISOString(), timeZone)}?${navigationQuery}`}
             className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
           >
             View my day
@@ -76,7 +76,7 @@ function Journal() {
           </p>
         )}
         {data?.days.slice(0, limit).map((day) => (
-          <Link key={day.date} href={`/journal/${day.date}?${query}`} className="block">
+          <Link key={day.date} href={`/journal/${day.date}?${navigationQuery}`} className="block">
             <Card className="transition-colors hover:border-ring">
               <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3">
                 <div className="w-full shrink-0 sm:w-28">

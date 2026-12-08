@@ -71,7 +71,7 @@ export default function TradesPage() {
 }
 
 function Trades() {
-  const { query } = useFilters();
+  const { query, navigationQuery } = useFilters();
   const { data, error, refresh } = useApi<{
     trades: TradeRow[];
     metrics: TradeMetrics;
@@ -471,7 +471,9 @@ function Trades() {
                       key={row.id}
                       className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/50"
                       onClick={() =>
-                        router.push(`/trades/${encodeURIComponent(row.original.key)}?${query}`)
+                        router.push(
+                          `/trades/${encodeURIComponent(row.original.key)}?${navigationQuery}`,
+                        )
                       }
                     >
                       {row.getVisibleCells().map((cell) => (
