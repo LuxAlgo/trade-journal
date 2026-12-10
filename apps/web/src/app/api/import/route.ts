@@ -8,7 +8,7 @@ import {
   type ImportedExecution,
 } from "@luxalgo/journal-importers";
 import { bad, handler, ok, requireValue } from "@/server/api";
-import { insertExecutions } from "@/server/executions";
+import { insertExecutions, previewExecutions } from "@/server/executions";
 import { getImportTimeZone } from "@/server/settings";
 import { isTimeZone } from "@/lib/timezone";
 import type { ImportReviewOptions } from "@/lib/import-review";
@@ -136,6 +136,13 @@ export const POST = handler(async (request: Request) => {
 
   if (body.mode === "preview") {
     const symbols = [...new Set(parsed.executions.map((e) => e.symbol))];
+    const dedupPreview =
+      body.accountId && parsed.format !== "ninjatrader"
+        ? previewExecutions(
+            body.accountId,
+            xtb?.executions ?? (parsed.executions as ImportedExecution[]),
+          )
+        : undefined;
     return ok({
       detected: parsed.format,
       timeZone,
@@ -160,6 +167,7 @@ export const POST = handler(async (request: Request) => {
           null,
         ),
       },
+      dedupPreview,
       warnings,
       errors: problems.length ? errors : parsed.errors,
       needsSymbol: parsed.needsSymbol,

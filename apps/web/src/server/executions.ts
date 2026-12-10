@@ -255,3 +255,76 @@ export const listExecutions = (accountId: string, ids?: string[]) => {
   }
   return db.select().from(executions).where(eq(executions.accountId, accountId)).all();
 };
+
+export interface ImportPreviewSummary {
+  newExecutions: number;
+  duplicateExecutions: number;
+  nearDuplicates: number;
+  nearDuplicateSymbols: string[];
+  unmappedPrefixedSymbols: string[];
+  skipped: number;
+  skippedReasons: string[];
+}
+
+/** Dry-run dedup check against an account without writing anything to SQLite. */
+export const previewExecutions = (
+  accountId: string,
+  rows: ImportedExecution[],
+): ImportPreviewSummary => {
+  const { usable, skipped, skippedReasons } = partitionExecutions(rows, "import");
+  const existingRows = db
+    .select({
+      contentHash: executions.contentHash,
+      symbol: executions.symbol,
+      side: executions.side,
+      quantity: executions.quantity,
+      price: executions.price,
+      executedAt: executions.executedAt,
+    })
+    .from(executions)
+    .where(and(eq(executions.accountId, accountId), eq(executions.source, "import")))
+    .all();
+
+  const existingHashes = new Set(existingRows.map((r) => r.contentHash));
+  const existingFingerprints = new Map<string, Set<string>>();
+  for (const r of existingRows) {
+    const fp = `${r.side}|${Number(r.quantity).toFixed(8)}|${Number(r.price).toFixed(8)}|${r.executedAt}`;
+    if (!existingFingerprints.has(fp)) existingFingerprints.set(fp, new Set());
+    existingFingerprints.get(fp)!.add(r.symbol);
+  }
+
+  let newExecutions = 0;
+  let duplicateExecutions = 0;
+  let nearDuplicates = 0;
+  const nearDuplicateSymbols = new Set<string>();
+  const unmappedPrefixedSymbols = new Set<string>();
+
+  for (const row of usable) {
+    if (row.symbol.includes(":")) {
+      unmappedPrefixedSymbols.add(row.symbol);
+    }
+    const hash = executionHash(row);
+    if (existingHashes.has(hash)) {
+      duplicateExecutions++;
+      continue;
+    }
+    newExecutions++;
+    existingHashes.add(hash);
+    const fp = `${row.side}|${Number(row.quantity).toFixed(8)}|${Number(row.price).toFixed(8)}|${row.executedAt}`;
+    const matchedSymbols = existingFingerprints.get(fp);
+    if (matchedSymbols && matchedSymbols.size > 0) {
+      nearDuplicates++;
+      for (const s of matchedSymbols) nearDuplicateSymbols.add(`${row.symbol} ↔ ${s}`);
+    }
+  }
+
+  return {
+    newExecutions,
+    duplicateExecutions,
+    nearDuplicates,
+    nearDuplicateSymbols: [...nearDuplicateSymbols].slice(0, 10),
+    unmappedPrefixedSymbols: [...unmappedPrefixedSymbols].slice(0, 10),
+    skipped,
+    skippedReasons,
+  };
+};
