@@ -63,6 +63,15 @@ interface PreviewResponse {
   warnings?: string[];
   errors?: string[];
   needsSymbol?: boolean;
+  dedupPreview?: {
+    newExecutions: number;
+    duplicateExecutions: number;
+    nearDuplicates: number;
+    nearDuplicateSymbols: string[];
+    unmappedPrefixedSymbols: string[];
+    skipped: number;
+    skippedReasons: string[];
+  };
   executions?: {
     symbol: string;
     side: string;
@@ -127,7 +136,11 @@ function ImportView() {
 
 function FileImport() {
   const router = useRouter();
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const raw = new URLSearchParams(window.location.search).get("accounts")?.trim() ?? "";
+    return raw && !raw.includes(",") ? raw : "";
+  });
   const [reviewOptions, setReviewOptions] = useState<ImportReviewOptions>({});
   const changeReview = (options: ImportReviewOptions) => {
     setReviewOptions(options);
@@ -297,6 +310,32 @@ function FileImport() {
 
   const commit = async () => {
     if (!content || !accountId || !preview) return;
+    const dp = preview.dedupPreview;
+    if (dp) {
+      const alerts: string[] = [];
+      if (dp.nearDuplicates > 0) {
+        alerts.push(
+          `${dp.nearDuplicates} execution(s) match existing fills by time, price, and quantity under a different symbol or parser (${dp.nearDuplicateSymbols.join(", ")}).`,
+        );
+      }
+      if (dp.unmappedPrefixedSymbols.length > 0) {
+        alerts.push(`Unmapped broker symbols detected: ${dp.unmappedPrefixedSymbols.join(", ")}.`);
+      }
+      if (dp.newExecutions === 0 && dp.nearDuplicates === 0) {
+        alerts.push(
+          "All rows in this file are already recorded in the selected account (0 new executions).",
+        );
+      }
+      if (
+        alerts.length > 0 &&
+        typeof window !== "undefined" &&
+        !window.confirm(
+          `Import check warnings:\n\n• ${alerts.join("\n• ")}\n\nDo you still want to save these records to the database?`,
+        )
+      ) {
+        return;
+      }
+    }
     setBusy(true);
     try {
       const result = await postJson<{
@@ -656,15 +695,17 @@ function FileImport() {
                 ))}
               <fieldset disabled={busy}>
                 <AccountPicker
+                  kind="import"
                   value={accountId}
                   onChange={(id) => {
                     setAccountId(id);
                     setReviewOptions({});
                     setPreview((current) =>
-                      current ? { ...current, reconciliation: undefined } : null,
+                      current
+                        ? { ...current, reconciliation: undefined, dedupPreview: undefined }
+                        : null,
                     );
                   }}
-                  kind="import"
                 />
               </fieldset>
               {preview.detected === "ninjatrader" && accountId && (
