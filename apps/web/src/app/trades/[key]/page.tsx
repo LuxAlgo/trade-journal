@@ -37,6 +37,7 @@ import { RichEditor, type RichEditorHandle } from "@/components/rich-editor";
 import { Attachments } from "@/components/attachments";
 import { ReviewExport } from "@/components/review-export";
 import { RuleChecklist } from "@/components/rule-checklist";
+import { TagComboboxInput } from "@/components/tag-combobox-input";
 import { useAutosave } from "@/lib/use-autosave";
 import { postJson, useApi } from "@/lib/use-api";
 import { fmtDuration, fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
@@ -320,9 +321,9 @@ function AnnotationsCard({
 }) {
   const [notes, setNotes] = useState(trade.notes ?? "");
   const noteEditor = useRef<RichEditorHandle>(null);
-  const [tags, setTags] = useState((JSON.parse(trade.tagsJson ?? "[]") as string[]).join(", "));
-  const [mistakes, setMistakes] = useState(
-    (JSON.parse(trade.mistakesJson ?? "[]") as string[]).join(", "),
+  const [tags, setTags] = useState<string[]>(JSON.parse(trade.tagsJson ?? "[]") as string[]);
+  const [mistakes, setMistakes] = useState<string[]>(
+    JSON.parse(trade.mistakesJson ?? "[]") as string[],
   );
   const [stopLoss, setStopLoss] = useState(trade.stopLoss?.toString() ?? "");
   const [profitTarget, setProfitTarget] = useState(trade.profitTarget?.toString() ?? "");
@@ -414,25 +415,31 @@ function AnnotationsCard({
         </div>
 
         <div>
-          <label className="text-xs text-muted-foreground">Tags (comma-separated)</label>
-          <Input
+          <label className="text-xs text-muted-foreground">Tags</label>
+          <TagComboboxInput
+            kind="tags"
+            symbol={trade.symbol}
             value={tags}
-            onChange={(event) => {
-              setTags(event.target.value);
-              debounced({ tags: parseList(event.target.value) });
+            onChange={(next) => {
+              setTags(next);
+              debounced({ tags: next });
             }}
             placeholder="breakout, A+ setup"
+            ariaLabel="Tags"
           />
         </div>
         <div>
           <label className="text-xs text-muted-foreground">Mistakes</label>
-          <Input
+          <TagComboboxInput
+            kind="mistakes"
+            symbol={trade.symbol}
             value={mistakes}
-            onChange={(event) => {
-              setMistakes(event.target.value);
-              debounced({ mistakes: parseList(event.target.value) });
+            onChange={(next) => {
+              setMistakes(next);
+              debounced({ mistakes: next });
             }}
             placeholder="chased entry, moved stop"
+            ariaLabel="Mistakes"
           />
         </div>
 
@@ -472,7 +479,7 @@ function AnnotationsCard({
                 `Entry: ${trade.avgEntry} | Exit: ${trade.avgExit ?? "Open"}`,
                 `Net P&L: ${trade.netPnl.toFixed(2)} | Fees: ${trade.fees.toFixed(2)}`,
                 `Stop: ${stopLoss || "Unspecified"} | Target: ${profitTarget || "Unspecified"}`,
-                `Tags: ${tags || "None"} | Mistakes: ${mistakes || "None"}`,
+                `Tags: ${tags.join(", ") || "None"} | Mistakes: ${mistakes.join(", ") || "None"}`,
                 "",
                 notes,
               ],
