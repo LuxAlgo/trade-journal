@@ -26,7 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import Loading from "@/app/loading";
 import { postJson, useApi } from "@/lib/use-api";
-import { cn, fmtDuration, fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
+import { cn, fmtDuration, fmtMoney, fmtNumber, fmtPercent, fmtPrice } from "@/lib/utils";
 
 interface TradeRow {
   key: string;
@@ -158,7 +158,7 @@ function Trades() {
         header: "Entry",
         cell: ({ getValue }) => (
           <span className="tnum">
-            <MonetaryValue>{fmtNumber(getValue<number>())}</MonetaryValue>
+            <MonetaryValue>{fmtPrice(getValue<number>())}</MonetaryValue>
           </span>
         ),
       },
@@ -169,7 +169,7 @@ function Trades() {
         cell: ({ getValue }) => (
           <span className="tnum">
             <MonetaryValue>
-              {getValue<number | null>() === null ? "–" : fmtNumber(getValue<number>()!)}
+              {getValue<number | null>() === null ? "–" : fmtPrice(getValue<number>()!)}
             </MonetaryValue>
           </span>
         ),

@@ -39,7 +39,7 @@ import { ReviewExport } from "@/components/review-export";
 import { RuleChecklist } from "@/components/rule-checklist";
 import { useAutosave } from "@/lib/use-autosave";
 import { postJson, useApi } from "@/lib/use-api";
-import { fmtDuration, fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
+import { fmtDuration, fmtMoney, fmtNumber, fmtPercent, fmtPrice } from "@/lib/utils";
 import { tradeKeyFromSegment } from "@/lib/trade-links";
 import { formatTimestamp } from "@/lib/timezone";
 
@@ -183,11 +183,11 @@ function TradeView({ tradeKey }: { tradeKey: string }) {
               <Meta label="Gross" value={fmtMoney(trade.grossPnl)} monetary />
               <Meta label="Fees" value={fmtMoney(trade.fees)} monetary />
               <Meta label="Volume" value={fmtNumber(trade.quantity, 4)} />
-              <Meta label="Avg entry" value={fmtNumber(trade.avgEntry)} monetary />
+              <Meta label="Avg entry" value={fmtPrice(trade.avgEntry)} monetary />
               <Meta
                 label="Avg exit"
                 monetary
-                value={trade.avgExit === null ? "open" : fmtNumber(trade.avgExit)}
+                value={trade.avgExit === null ? "open" : fmtPrice(trade.avgExit)}
               />
               <Meta label="Duration" value={fmtDuration(trade.durationMs)} />
               <Meta label="Net / entry notional" value={fmtPercent(netReturnOnEntry(trade), 2)} />
@@ -247,7 +247,7 @@ function TradeView({ tradeKey }: { tradeKey: string }) {
                         </TableCell>
                         <TableCell className="tnum">{fmtNumber(execution.quantity, 4)}</TableCell>
                         <TableCell className="tnum">
-                          <MonetaryValue>{fmtNumber(execution.price)}</MonetaryValue>
+                          <MonetaryValue>{fmtPrice(execution.price)}</MonetaryValue>
                         </TableCell>
                         <TableCell className="tnum text-muted-foreground">
                           <MonetaryValue>{fmtMoney(execution.fee)}</MonetaryValue>
