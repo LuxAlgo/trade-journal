@@ -127,7 +127,16 @@ function ImportView() {
 
 function FileImport() {
   const router = useRouter();
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const raw = new URLSearchParams(window.location.search).get("accounts")?.trim() ?? "";
+    if (raw && !raw.includes(",")) return raw;
+    try {
+      return window.localStorage.getItem("tj:last-account-id") ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [reviewOptions, setReviewOptions] = useState<ImportReviewOptions>({});
   const changeReview = (options: ImportReviewOptions) => {
     setReviewOptions(options);

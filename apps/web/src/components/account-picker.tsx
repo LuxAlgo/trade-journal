@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/select";
 import { useApi } from "@/lib/use-api";
 import { AccountCreateForm } from "./account-create-form";
+
+const LAST_ACCOUNT_STORAGE_KEY = "tj:last-account-id";
 
 interface AccountRow {
   id: string;
@@ -43,13 +45,37 @@ export function AccountPicker({
     ...(data?.accounts ?? []),
     ...created.filter((item) => !data?.accounts.some((row) => row.id === item.id)),
   ].filter((account) => !account.archivedAt);
+
+  useEffect(() => {
+    if (value || accounts.length === 0 || typeof window === "undefined") return;
+    try {
+      const saved = window.localStorage.getItem(LAST_ACCOUNT_STORAGE_KEY);
+      if (saved && accounts.some((account) => account.id === saved)) {
+        onChange(saved);
+      }
+    } catch {
+      // Ignore storage errors in restricted browser contexts.
+    }
+  }, [value, accounts, onChange]);
+
+  const handleSelect = (id: string) => {
+    try {
+      if (typeof window !== "undefined" && id) {
+        window.localStorage.setItem(LAST_ACCOUNT_STORAGE_KEY, id);
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+    onChange(id);
+  };
+
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-2">
       <div className="min-w-0 flex-[1_1_180px]">
         <Label htmlFor={`${fieldId}-account`} className="mb-1 block text-xs text-muted-foreground">
           Into account
         </Label>
-        <Select value={value} onValueChange={onChange}>
+        <Select value={value} onValueChange={handleSelect}>
           <SelectTrigger id={`${fieldId}-account`}>
             <SelectValue placeholder="Choose an account" />
           </SelectTrigger>
@@ -83,7 +109,7 @@ export function AccountPicker({
           className="w-full space-y-3 rounded-lg border p-4"
           onCreated={(account) => {
             setCreated((current) => [...current, account]);
-            onChange(account.id);
+            handleSelect(account.id);
             refresh();
             setCreating(false);
           }}
