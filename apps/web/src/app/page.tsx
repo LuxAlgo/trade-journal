@@ -43,7 +43,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HelpHint, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { postJson, useApi } from "@/lib/use-api";
 import type { CalendarPnlPoint } from "@/lib/calendar-insights";
-import { cn, fmtDuration, fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
+import { cn, fmtDuration, fmtMoney, fmtNumber, fmtPercent, fmtPrice } from "@/lib/utils";
 
 interface Bucket {
   key: string;
@@ -581,7 +581,7 @@ function DashboardContent({
                           <span className="tnum text-xs text-muted-foreground">
                             {fmtNumber(position.quantity, 4)} @{" "}
                             <MonetaryValue>
-                              {fmtNumber(position.avgEntry)} {position.currency}
+                              {fmtPrice(position.avgEntry)} {position.currency}
                             </MonetaryValue>
                           </span>
                         </div>

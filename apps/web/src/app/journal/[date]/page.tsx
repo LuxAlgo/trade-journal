@@ -19,7 +19,7 @@ import { ReviewExport } from "@/components/review-export";
 import { useAutosave } from "@/lib/use-autosave";
 import { formatTimestamp } from "@/lib/timezone";
 import { useApi } from "@/lib/use-api";
-import { fmtMoney, fmtNumber, fmtPercent } from "@/lib/utils";
+import { fmtMoney, fmtNumber, fmtPercent, fmtPrice } from "@/lib/utils";
 
 interface TradeRowLite {
   key: string;
@@ -162,11 +162,11 @@ function JournalDay({ date }: { date: string }) {
                     <span className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
                       <span className="tnum text-xs text-muted-foreground">
                         {fmtNumber(trade.quantity, 4)} @{" "}
-                        <MonetaryValue>{fmtNumber(trade.avgEntry)}</MonetaryValue>
+                        <MonetaryValue>{fmtPrice(trade.avgEntry)}</MonetaryValue>
                         {trade.avgExit !== null && (
                           <>
                             {" "}
-                            → <MonetaryValue>{fmtNumber(trade.avgExit)}</MonetaryValue>
+                            → <MonetaryValue>{fmtPrice(trade.avgExit)}</MonetaryValue>
                           </>
                         )}
                       </span>

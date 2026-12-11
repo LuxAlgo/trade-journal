@@ -19,6 +19,8 @@ export const fmtMoney = (value: number, currency = "USD"): string => {
   return formatter.format(value);
 };
 
+export const fmtPrice = (value: number): string => fmtNumber(Math.round(value * 1e8) / 1e8, 8);
+
 const numberFormatters = new Map<number, Intl.NumberFormat>();
 export const fmtNumber = (value: number, digits = 2): string => {
   let formatter = numberFormatters.get(digits);
