@@ -6,9 +6,11 @@ import { useEffect, useState } from "react";
 import { useApi, postJson } from "@/lib/use-api";
 import {
   EMPTY_DEFAULTS,
+  TRADINGVIEW_OANDA_PRESET,
   type JournalDefaults,
   type FeeRule,
   type RiskRule,
+  type SymbolRule,
 } from "@/lib/journal-defaults";
 import { Field, fieldClass } from "@/components/filter-fields";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -18,6 +20,7 @@ export function JournalDefaultSettings() {
     { data: accounts } = useApi<{ accounts: { id: string; name: string }[] }>("/api/accounts");
   const [draft, setDraft] = useState(EMPTY_DEFAULTS),
     [status, setStatus] = useState("");
+  const [symbolFilter, setSymbolFilter] = useState("");
   useEffect(() => {
     if (data) setDraft(data);
   }, [data]);
@@ -248,6 +251,175 @@ export function JournalDefaultSettings() {
             Add risk rule
           </Button>
         </div>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-medium">
+                Symbol mapping for market data ({(draft.symbolRules ?? []).length})
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Map raw imported broker symbols (e.g. FX:EURUSD → EUR_USD) to market data provider
+                tickers when loading trade charts. Original trade symbols remain unchanged in the
+                database.
+              </p>
+            </div>
+            {(draft.symbolRules ?? []).length > 0 && (
+              <input
+                className={`${fieldClass} h-8 w-48 text-xs`}
+                value={symbolFilter}
+                placeholder="Filter rules…"
+                onChange={(e) => setSymbolFilter(e.target.value)}
+              />
+            )}
+          </div>
+
+          {(draft.symbolRules ?? []).length > 0 && (
+            <div className="max-h-72 overflow-y-auto rounded-md border">
+              <table className="w-full text-xs">
+                <thead className="sticky top-0 border-b bg-muted/80 backdrop-blur">
+                  <tr className="text-left text-muted-foreground">
+                    <th className="px-2.5 py-1.5 font-medium">Account</th>
+                    <th className="px-2.5 py-1.5 font-medium">Source symbol</th>
+                    <th className="px-2.5 py-1.5 font-medium">Mapped symbol</th>
+                    <th className="w-8 px-2 py-1.5" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(draft.symbolRules ?? [])
+                    .map((r, i) => ({ r, i }))
+                    .filter(({ r }) => {
+                      const q = symbolFilter.trim().toUpperCase();
+                      if (!q) return true;
+                      return (
+                        r.fromSymbol.toUpperCase().includes(q) ||
+                        r.toSymbol.toUpperCase().includes(q)
+                      );
+                    })
+                    .map(({ r, i }) => {
+                      const update = (next: SymbolRule) =>
+                        setDraft({
+                          ...draft,
+                          symbolRules: (draft.symbolRules ?? []).map((old, j) =>
+                            j === i ? next : old,
+                          ),
+                        });
+                      return (
+                        <tr key={r.id} className="hover:bg-muted/30">
+                          <td className="px-2 py-1">
+                            <OptionSelect
+                              className={`${fieldClass} h-7 py-0 text-xs`}
+                              value={r.accountId}
+                              onValueChange={(next) => update({ ...r, accountId: next })}
+                            >
+                              <option value="">All accounts</option>
+                              {accounts?.accounts.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </OptionSelect>
+                          </td>
+                          <td className="px-2 py-1">
+                            <input
+                              className={`${fieldClass} h-7 py-0 font-mono text-xs`}
+                              value={r.fromSymbol}
+                              placeholder="PEPPERSTONE:GER40"
+                              onChange={(e) =>
+                                update({ ...r, fromSymbol: e.target.value.toUpperCase() })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-1">
+                            <input
+                              className={`${fieldClass} h-7 py-0 font-mono text-xs`}
+                              value={r.toSymbol}
+                              placeholder="DE30_EUR"
+                              onChange={(e) =>
+                                update({ ...r, toSymbol: e.target.value.toUpperCase() })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-1 text-right">
+                            <button
+                              type="button"
+                              aria-label="Remove symbol rule"
+                              className="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  symbolRules: (draft.symbolRules ?? []).filter(
+                                    (x) => x.id !== r.id,
+                                  ),
+                                })
+                              }
+                            >
+                              ×
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSymbolFilter("");
+                setDraft({
+                  ...draft,
+                  symbolRules: [
+                    {
+                      id: makeId(),
+                      accountId: "",
+                      fromSymbol: "",
+                      toSymbol: "",
+                    },
+                    ...(draft.symbolRules ?? []),
+                  ],
+                });
+              }}
+            >
+              Add rule
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const existing = new Set(
+                  (draft.symbolRules ?? []).map((r) => r.fromSymbol.trim().toUpperCase()),
+                );
+                const additions: SymbolRule[] = TRADINGVIEW_OANDA_PRESET.filter(
+                  ([from]) => !existing.has(from.toUpperCase()),
+                ).map(([fromSymbol, toSymbol]) => ({
+                  id: makeId(),
+                  accountId: "",
+                  fromSymbol,
+                  toSymbol,
+                }));
+                setDraft({
+                  ...draft,
+                  symbolRules: [...(draft.symbolRules ?? []), ...additions],
+                });
+              }}
+            >
+              Load TradingView → OANDA preset
+            </Button>
+            {(draft.symbolRules ?? []).length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setDraft({ ...draft, symbolRules: [] })}
+              >
+                Clear all
+              </Button>
+            )}
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button
             disabled={!data}
@@ -271,3 +443,7 @@ export function JournalDefaultSettings() {
     </Card>
   );
 }
+const makeId = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;

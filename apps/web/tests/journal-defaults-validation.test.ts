@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseJournalDefaults } from "../src/lib/journal-defaults";
+import { mapSymbol, parseJournalDefaults } from "../src/lib/journal-defaults";
 
 const knows = (id: string) => id === "acct";
 const valid = {
@@ -7,13 +7,18 @@ const valid = {
   breakevenMode: "money",
   feeRules: [{ id: "f1", accountId: "acct", symbol: "ES", amount: 2, mode: "unit" }],
   riskRules: [{ id: "r1", accountId: "", symbol: "", stop: 1, target: 3, mode: "percent" }],
+  symbolRules: [{ id: "s1", accountId: "", fromSymbol: "FX:EURUSD", toSymbol: "EUR_USD" }],
 };
 
 describe("journal defaults are validated before they are saved", () => {
   it("accepts a well-formed payload and returns exactly the known fields", () => {
     const parsed = parseJournalDefaults(valid, knows);
     expect(parsed.error).toBeUndefined();
-    if (parsed.error === undefined) expect(parsed.defaults).toEqual(valid);
+    if (parsed.error === undefined) {
+      expect(parsed.defaults).toEqual(valid);
+      expect(mapSymbol("fx:eurusd", "acct", parsed.defaults)).toBe("EUR_USD");
+      expect(mapSymbol("AAPL", "acct", parsed.defaults)).toBe("AAPL");
+    }
   });
 
   it("rejects unknown top-level fields so arbitrary data is never stored in settings", () => {

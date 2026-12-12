@@ -6,6 +6,9 @@ import { MarketDataError } from "@/server/market-data/provider";
 import { getTradeByKey, rowToTrade } from "@/server/trades-query";
 import { listExecutions } from "@/server/executions";
 import { isResolution } from "@/lib/market-data";
+import { mapSymbol } from "@/lib/journal-defaults";
+import { getJournalDefaults, setSetting } from "@/server/settings";
+import { newId } from "@/server/ids";
 import { estimateExcursions } from "@/lib/excursions";
 
 import { estimateFingerprint, saveEstimate, savedEstimates } from "@/server/market-data/estimates";
@@ -53,9 +56,10 @@ export const POST = handler(
       "Option contract history is not supported by this connector yet. An underlying's candles cannot stand in for option prices.",
     );
     const from = Date.parse(row.openedAt),
-      to = Date.parse(row.closedAt!);
+      rawTo = Date.parse(row.closedAt!);
+    const to = rawTo === from ? from + 60_000 : rawTo;
     requireValue(
-      Number.isFinite(from) && Number.isFinite(to) && to > from && to <= Date.now(),
+      Number.isFinite(from) && Number.isFinite(rawTo) && rawTo >= from && rawTo <= Date.now(),
       "Trade must have valid past entry and exit timestamps.",
     );
     try {
@@ -78,9 +82,11 @@ export const POST = handler(
         );
       const trade = rowToTrade(row);
       const fingerprint = estimateFingerprint(trade);
+      const defaults = getJournalDefaults();
+      const resolvedSymbol = mapSymbol(body.symbol.trim(), row.accountId, defaults);
       const history = await provider.history(
         {
-          symbol: body.symbol.trim(),
+          symbol: resolvedSymbol,
           dataset: body.dataset || undefined,
           resolution: body.resolution,
           from,
@@ -108,6 +114,32 @@ export const POST = handler(
       const current = getTradeByKey(key);
       if (current && estimateFingerprint(rowToTrade(current)) === fingerprint)
         saveEstimate(trade, { ...history, estimate }, fingerprint);
+      if (body.basisConfirmed === true) {
+        const fromSym = row.symbol.trim().toUpperCase();
+        if (fromSym && resolvedSymbol && fromSym !== resolvedSymbol) {
+          const existingIdx = defaults.symbolRules.findIndex(
+            (r) => !r.accountId && r.fromSymbol.trim().toUpperCase() === fromSym,
+          );
+          if (existingIdx === -1) {
+            setSetting(
+              "journalDefaults",
+              JSON.stringify({
+                ...defaults,
+                symbolRules: [
+                  { id: newId(), accountId: "", fromSymbol: fromSym, toSymbol: resolvedSymbol },
+                  ...defaults.symbolRules,
+                ],
+              }),
+            );
+          } else if (
+            defaults.symbolRules[existingIdx]!.toSymbol.trim().toUpperCase() !== resolvedSymbol
+          ) {
+            const nextRules = [...defaults.symbolRules];
+            nextRules[existingIdx] = { ...nextRules[existingIdx]!, toSymbol: resolvedSymbol };
+            setSetting("journalDefaults", JSON.stringify({ ...defaults, symbolRules: nextRules }));
+          }
+        }
+      }
       if (body.estimateOnly) {
         const { bars: _bars, ...metadata } = history;
         return ok({ ...metadata, estimate });
