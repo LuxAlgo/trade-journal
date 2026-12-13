@@ -1,9 +1,10 @@
 "use client";
 import { HoverHint } from "./ui/tooltip";
 import { useRef, useState } from "react";
-import { Paperclip, Trash2 } from "lucide-react";
+import { Paperclip, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { postJson, useApi } from "@/lib/use-api";
+
 export function Attachments({
   type,
   id,
@@ -15,10 +16,78 @@ export function Attachments({
     attachments: { id: string; name: string; mime: string; size: number }[];
   }>(`/api/attachments?type=${type}&id=${encodeURIComponent(id)}`);
   const [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState("");
+    [failure, setFailure] = useState(""),
+    [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+
+  async function uploadFiles(files: File[]) {
+    if (!files.length || busy) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      for (const file of files) {
+        const namedFile =
+          file.name && file.name !== "image.png"
+            ? file
+            : new File([file], `screenshot-${new Date().toISOString().replace(/[:.]/g, "-")}.png`, {
+                type: file.type || "image/png",
+              });
+        const body = new FormData();
+        body.append("type", type);
+        body.append("id", id);
+        body.append("file", namedFile);
+        const r = await fetch("/api/attachments", { method: "POST", body });
+        const result = await r.json();
+        if (!r.ok) throw new Error(result.error);
+      }
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+      refresh();
+    }
+  }
+
   return (
-    <div className="space-y-3 border-t pt-3">
+    <div
+      tabIndex={0}
+      aria-label="Attachments dropzone"
+      className={`space-y-3 rounded-lg border border-dashed p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        dragging ? "border-primary bg-primary/5" : "border-border"
+      }`}
+      onDragEnter={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        const files = Array.from(e.dataTransfer?.files ?? []);
+        void uploadFiles(files);
+      }}
+      onPaste={(e) => {
+        const files = Array.from(e.clipboardData?.files ?? []);
+        if (!files.length) return;
+        e.preventDefault();
+        void uploadFiles(files);
+      }}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -27,10 +96,12 @@ export function Attachments({
           disabled={busy}
           onClick={() => input.current?.click()}
         >
-          <Paperclip />
-          {busy ? "Uploading…" : "Add attachment"}
+          {dragging ? <Upload /> : <Paperclip />}
+          {busy ? "Uploading…" : dragging ? "Drop files to upload" : "Add attachment"}
         </Button>
-        <span className="text-xs text-muted-foreground">Images or PDF · up to 8 MB each</span>
+        <span className="text-xs text-muted-foreground">
+          Drag & drop, paste, or select images/PDF · up to 8 MB each
+        </span>
       </div>
       <input
         ref={input}
@@ -39,28 +110,7 @@ export function Attachments({
         accept="image/png,image/jpeg,image/webp,application/pdf"
         className="hidden"
         multiple
-        onChange={async (e) => {
-          const files = Array.from(e.target.files ?? []);
-          setBusy(true);
-          setFailure("");
-          try {
-            for (const file of files) {
-              const body = new FormData();
-              body.append("type", type);
-              body.append("id", id);
-              body.append("file", file);
-              const r = await fetch("/api/attachments", { method: "POST", body });
-              const result = await r.json();
-              if (!r.ok) throw new Error(result.error);
-            }
-          } catch (err) {
-            setFailure(err instanceof Error ? err.message : "Upload failed.");
-          } finally {
-            setBusy(false);
-            if (input.current) input.current.value = "";
-            refresh();
-          }
-        }}
+        onChange={(e) => void uploadFiles(Array.from(e.target.files ?? []))}
       />
       {(failure || error) && (
         <p role="alert" className="text-xs text-destructive">
