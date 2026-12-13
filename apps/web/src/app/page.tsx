@@ -34,6 +34,7 @@ import {
 import { FilterBar, useFilters } from "@/components/filter-bar";
 import { AddTradeDialog } from "@/components/add-trade-dialog";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import { DailyRoutinesCard } from "@/components/daily-routines-card";
 import { MonetaryValue } from "@/components/privacy";
 import { Pnl } from "@/components/pnl";
 import { Badge } from "@/components/ui/badge";
@@ -225,6 +226,13 @@ function DashboardContent({
       <CurrencyNotice scope={data.currencyScope} />
       <DashboardLayout
         widgets={[
+          {
+            id: "widget-16",
+            label: "Daily routines",
+            size: "medium",
+            layoutGroup: "summary",
+            content: <DailyRoutinesCard />,
+          },
           {
             id: "widget-0",
             label: "Net P&L",
