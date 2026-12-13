@@ -86,13 +86,26 @@ export const POST = handler(async (request: Request, { params }: Context) => {
         b.weekdays.every((n: unknown) => Number.isInteger(n) && Number(n) >= 0 && Number(n) <= 6),
       "Select at least one weekday.",
     );
+    const weekdaysJson = JSON.stringify([...new Set(b.weekdays)]);
+    if (b.id !== undefined) {
+      requireValue(text(b.id, 200), "Invalid routine id.");
+      requireValue(
+        db.select().from(progressRules).where(eq(progressRules.id, b.id)).get(),
+        "Routine not found.",
+      );
+      db.update(progressRules)
+        .set({ title: b.title.trim(), stage: b.stage, weekdaysJson })
+        .where(eq(progressRules.id, b.id))
+        .run();
+      return ok({ id: b.id });
+    }
     const id = newId();
     db.insert(progressRules)
       .values({
         id,
         title: b.title.trim(),
         stage: b.stage,
-        weekdaysJson: JSON.stringify([...new Set(b.weekdays)]),
+        weekdaysJson,
         createdAt: today(),
       })
       .run();

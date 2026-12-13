@@ -1,6 +1,5 @@
 "use client";
 import { DatePicker } from "@/components/ui/date-picker";
-import { OptionSelect } from "@/components/ui/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import { HoverHint } from "@/components/ui/tooltip";
@@ -14,6 +13,7 @@ import { ReviewExport } from "@/components/review-export";
 import { useApi, postJson } from "@/lib/use-api";
 import { scheduledRules, progressScore, type Routine, type RoutineCheck } from "@/lib/progress";
 const STAGES = ["Before trading", "During trading", "After trading"];
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export default function ProgressPage() {
   return (
     <Suspense>
@@ -29,12 +29,15 @@ function Progress() {
   }>("/api/workspace/progress");
   const [date, setDate] = useState(""),
     [open, setOpen] = useState(false),
+    [manageOpen, setManageOpen] = useState(false),
+    [editingId, setEditingId] = useState<string | null>(null),
     [title, setTitle] = useState(""),
-    [stage, setStage] = useState(STAGES[0]!),
+    [stages, setStages] = useState<string[]>([STAGES[0]!]),
     [weekdays, setWeekdays] = useState([1, 2, 3, 4, 5]),
     [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false);
   const selected = date || data?.today || "",
+    activeRules = data ? data.rules.filter((r) => !r.archivedAt) : [],
     rules = data ? scheduledRules(data.rules, selected) : [],
     score = data ? progressScore(data.rules, data.checks, selected) : null;
   const days = data
@@ -64,9 +67,26 @@ function Progress() {
       <FilterBar
         title="Progress"
         actions={
-          <Button size="sm" onClick={() => setOpen(true)}>
-            Add routine
-          </Button>
+          <div className="flex items-center gap-2">
+            {activeRules.length > 0 && (
+              <Button variant="outline" size="sm" onClick={() => setManageOpen(true)}>
+                Manage routines ({activeRules.length})
+              </Button>
+            )}
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditingId(null);
+                setTitle("");
+                setStages([STAGES[0]!]);
+                setWeekdays([1, 2, 3, 4, 5]);
+                setFailure("");
+                setOpen(true);
+              }}
+            >
+              Add routine
+            </Button>
+          </div>
         }
       />
       <div className="space-y-4 p-4">
@@ -141,15 +161,34 @@ function Progress() {
                         {r.title}
                       </label>
                       {!r.archivedAt && (
-                        <button
-                          className="text-xs text-muted-foreground underline"
-                          onClick={() => {
-                            if (confirm(`Archive “${r.title}”? Previous days are preserved.`))
-                              void act({ id: r.id }, "DELETE");
-                          }}
-                        >
-                          Archive
-                        </button>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            className="cursor-pointer text-xs text-muted-foreground underline hover:text-foreground"
+                            onClick={() => {
+                              setEditingId(r.id);
+                              setTitle(r.title);
+                              setStages([r.stage]);
+                              setWeekdays(
+                                Array.isArray(r.weekdays) ? [...r.weekdays] : [1, 2, 3, 4, 5],
+                              );
+                              setFailure("");
+                              setOpen(true);
+                            }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="cursor-pointer text-xs text-muted-foreground underline hover:text-foreground"
+                            onClick={() => {
+                              if (confirm(`Archive “${r.title}”? Previous days are preserved.`))
+                                void act({ id: r.id }, "DELETE");
+                            }}
+                          >
+                            Archive
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}
@@ -196,26 +235,32 @@ function Progress() {
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Add a daily routine</DialogTitle>
+              <DialogTitle>{editingId ? "Edit daily routine" : "Add a daily routine"}</DialogTitle>
             </DialogHeader>
             <Field label="Routine">
               <input
-                className={fieldClass}
+                className={`${fieldClass} text-foreground`}
                 value={title}
                 placeholder="Review the economic calendar"
                 onChange={(e) => setTitle(e.target.value)}
               />
             </Field>
             <Field label="When">
-              <OptionSelect
-                className={fieldClass}
-                value={stage}
-                onValueChange={(next) => setStage(next)}
-              >
+              <div className="flex flex-wrap gap-3 pt-1">
                 {STAGES.map((s) => (
-                  <option key={s}>{s}</option>
+                  <label key={s} className="flex items-center gap-1.5 text-xs">
+                    <Checkbox
+                      checked={stages.includes(s)}
+                      onCheckedChange={(checked) =>
+                        setStages(
+                          checked === true ? [...stages, s] : stages.filter((item) => item !== s),
+                        )
+                      }
+                    />
+                    {s}
+                  </label>
                 ))}
-              </OptionSelect>
+              </div>
             </Field>
             <div className="flex flex-wrap gap-3">
               {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, i) => (
@@ -238,16 +283,99 @@ function Progress() {
               </p>
             )}
             <Button
-              disabled={!title.trim() || !weekdays.length || busy}
+              disabled={!title.trim() || !stages.length || !weekdays.length || busy}
               onClick={async () => {
-                if (await act({ title, stage, weekdays })) {
+                const orderedStages = STAGES.filter((s) => stages.includes(s));
+                let ok = true;
+                for (const [idx, s] of orderedStages.entries()) {
+                  const payload =
+                    editingId && idx === 0
+                      ? { id: editingId, title, stage: s, weekdays }
+                      : { title, stage: s, weekdays };
+                  if (!(await act(payload))) {
+                    ok = false;
+                    break;
+                  }
+                }
+                if (ok) {
                   setOpen(false);
+                  setEditingId(null);
                   setTitle("");
                 }
               }}
             >
-              Add routine
+              {editingId ? "Save changes" : "Add routine"}
             </Button>
+          </DialogContent>
+        </Dialog>
+        <Dialog open={manageOpen} onOpenChange={setManageOpen}>
+          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>All active routines</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              {STAGES.map((s) => {
+                const stageRules = activeRules.filter((r) => r.stage === s);
+                if (!stageRules.length) return null;
+                return (
+                  <div key={s} className="space-y-2">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                      {s}
+                    </p>
+                    <div className="divide-y rounded-lg border">
+                      {stageRules.map((r) => (
+                        <div key={r.id} className="flex items-start justify-between gap-3 p-3">
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-sm font-medium">{r.title}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {r.weekdays
+                                .slice()
+                                .sort((a, b) => a - b)
+                                .map((d) => DAY_NAMES[d])
+                                .filter(Boolean)
+                                .join(", ")}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              className="cursor-pointer text-xs text-muted-foreground underline hover:text-foreground"
+                              onClick={() => {
+                                setEditingId(r.id);
+                                setTitle(r.title);
+                                setStages([r.stage]);
+                                setWeekdays(
+                                  Array.isArray(r.weekdays)
+                                    ? [...r.weekdays]
+                                    : Array.from({ length: 5 }, (_, i) => i + 1),
+                                );
+                                setFailure("");
+                                setOpen(true);
+                              }}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="cursor-pointer text-xs text-muted-foreground underline hover:text-foreground"
+                              onClick={() => {
+                                if (confirm(`Archive “${r.title}”? Previous days are preserved.`))
+                                  void act({ id: r.id }, "DELETE");
+                              }}
+                            >
+                              Archive
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              {!activeRules.length && (
+                <p className="text-xs text-muted-foreground">No active routines yet.</p>
+              )}
+            </div>
           </DialogContent>
         </Dialog>
       </div>
