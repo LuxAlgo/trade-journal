@@ -172,9 +172,17 @@ export const DELETE = handler(async (request: Request, { params }: Context) => {
   const b = await request.json();
   requireValue(text(b.id, 200), "Invalid id.");
   if (resource === "templates") db.delete(noteTemplates).where(eq(noteTemplates.id, b.id)).run();
-  else if (resource === "progress")
-    db.update(progressRules).set({ archivedAt: today() }).where(eq(progressRules.id, b.id)).run();
-  else if (resource === "missed")
+  else if (resource === "progress") {
+    if (b.permanent) {
+      db.delete(progressChecks).where(eq(progressChecks.ruleId, b.id)).run();
+      db.delete(progressRules).where(eq(progressRules.id, b.id)).run();
+    } else {
+      db.update(progressRules)
+        .set({ archivedAt: b.restore ? null : today() })
+        .where(eq(progressRules.id, b.id))
+        .run();
+    }
+  } else if (resource === "missed")
     db.update(missedTrades)
       .set({ archivedAt: b.restore ? null : nowIso() })
       .where(eq(missedTrades.id, b.id))

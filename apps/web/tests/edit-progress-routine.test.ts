@@ -8,7 +8,7 @@ const scratch = mkdtempSync(join(tmpdir(), "journal-progress-edit-"));
 process.env.JOURNAL_DATA_DIR = scratch;
 
 const { db, progressRules, progressChecks, settings } = await import("../src/db");
-const { GET, POST } = await import("../src/app/api/workspace/[resource]/route");
+const { GET, POST, DELETE } = await import("../src/app/api/workspace/[resource]/route");
 
 const ctx = { params: Promise.resolve({ resource: "progress" }) };
 const postProgress = (body: unknown) =>
@@ -81,4 +81,35 @@ it("rejects editing a non-existent routine id", async () => {
     weekdays: Array.from({ length: 7 }, (_, i) => i),
   });
   expect(res.status).toBe(400);
+});
+
+it("archives, restores, and permanently deletes a progress routine", async () => {
+  const createRes = await postProgress({
+    title: "Temporary rule",
+    stage: "Before trading",
+    weekdays: Array.from({ length: 7 }, (_, i) => i),
+  });
+  const { id } = await createRes.json();
+
+  const del = (body: unknown) =>
+    DELETE(
+      new Request("http://localhost/api/workspace/progress", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      ctx,
+    );
+
+  expect((await del({ id })).status).toBe(200);
+  let state = await (await GET(new Request("http://localhost/api/workspace/progress"), ctx)).json();
+  expect(state.rules[0].archivedAt).toBeTruthy();
+
+  expect((await del({ id, restore: true })).status).toBe(200);
+  state = await (await GET(new Request("http://localhost/api/workspace/progress"), ctx)).json();
+  expect(state.rules[0].archivedAt).toBeNull();
+
+  expect((await del({ id, permanent: true })).status).toBe(200);
+  state = await (await GET(new Request("http://localhost/api/workspace/progress"), ctx)).json();
+  expect(state.rules).toHaveLength(0);
 });

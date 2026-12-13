@@ -3,7 +3,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import { HoverHint } from "@/components/ui/tooltip";
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { FilterBar } from "@/components/filter-bar";
 import { Field, fieldClass } from "@/components/filter-fields";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -30,14 +30,17 @@ function Progress() {
   const [date, setDate] = useState(""),
     [open, setOpen] = useState(false),
     [manageOpen, setManageOpen] = useState(false),
+    [importStatus, setImportStatus] = useState(""),
     [editingId, setEditingId] = useState<string | null>(null),
     [title, setTitle] = useState(""),
     [stages, setStages] = useState<string[]>([STAGES[0]!]),
     [weekdays, setWeekdays] = useState([1, 2, 3, 4, 5]),
     [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const selected = date || data?.today || "",
     activeRules = data ? data.rules.filter((r) => !r.archivedAt) : [],
+    archivedRules = data ? data.rules.filter((r) => Boolean(r.archivedAt)) : [],
     rules = data ? scheduledRules(data.rules, selected) : [],
     score = data ? progressScore(data.rules, data.checks, selected) : null;
   const days = data
@@ -62,17 +65,86 @@ function Progress() {
       setBusy(false);
     }
   }
+  function exportRoutines() {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      routines: activeRules.map((r) => ({
+        title: r.title,
+        stage: r.stage,
+        weekdays: [...r.weekdays].sort((a, b) => a - b),
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `trade-journal-progress-routines-${selected || new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportRoutines(file: File | undefined) {
+    if (!file) return;
+    setImportStatus("");
+    setFailure("");
+    try {
+      const parsed = JSON.parse(await file.text());
+      const list = Array.isArray(parsed) ? parsed : parsed?.routines;
+      if (!Array.isArray(list)) {
+        setFailure("Invalid JSON format: expected a routines array.");
+        return;
+      }
+      const existingKeys = new Set(
+        activeRules.map((r) => `${r.stage}::${r.title.trim().toLowerCase()}`),
+      );
+      let imported = 0;
+      let skipped = 0;
+      for (const item of list) {
+        const rawTitle = typeof item?.title === "string" ? item.title.trim() : "";
+        const rawStage = typeof item?.stage === "string" ? item.stage : "";
+        const rawDays = Array.isArray(item?.weekdays)
+          ? [
+              ...new Set(
+                item.weekdays.filter(
+                  (n: unknown) => Number.isInteger(n) && Number(n) >= 0 && Number(n) <= 6,
+                ),
+              ),
+            ]
+          : [];
+        if (!rawTitle || !STAGES.includes(rawStage) || !rawDays.length) {
+          skipped++;
+          continue;
+        }
+        const key = `${rawStage}::${rawTitle.toLowerCase()}`;
+        if (existingKeys.has(key)) {
+          skipped++;
+          continue;
+        }
+        if (await act({ title: rawTitle, stage: rawStage, weekdays: rawDays })) {
+          existingKeys.add(key);
+          imported++;
+        }
+      }
+      setImportStatus(
+        `Imported ${imported} routine${imported === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} duplicate/invalid` : ""}.`,
+      );
+    } catch {
+      setFailure("Could not parse routines JSON file.");
+    } finally {
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  }
+
   return (
     <div>
       <FilterBar
         title="Progress"
         actions={
           <div className="flex items-center gap-2">
-            {activeRules.length > 0 && (
-              <Button variant="outline" size="sm" onClick={() => setManageOpen(true)}>
-                Manage routines ({activeRules.length})
-              </Button>
-            )}
+            <Button variant="outline" size="sm" onClick={() => setManageOpen(true)}>
+              Manage routines{activeRules.length > 0 ? ` (${activeRules.length})` : ""}
+            </Button>
             <Button
               size="sm"
               onClick={() => {
@@ -308,11 +380,45 @@ function Progress() {
             </Button>
           </DialogContent>
         </Dialog>
-        <Dialog open={manageOpen} onOpenChange={setManageOpen}>
+        <Dialog
+          open={manageOpen}
+          onOpenChange={(next) => {
+            setManageOpen(next);
+            if (!next) setImportStatus("");
+          }}
+        >
           <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-            <DialogHeader>
-              <DialogTitle>All active routines</DialogTitle>
+            <DialogHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pr-6">
+              <DialogTitle>Manage routines</DialogTitle>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => void handleImportRoutines(e.target.files?.[0])}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  Import JSON
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!activeRules.length}
+                  onClick={exportRoutines}
+                >
+                  Export JSON
+                </Button>
+              </div>
             </DialogHeader>
+            {importStatus && <p className="text-xs text-muted-foreground">{importStatus}</p>}
             <div className="space-y-4">
               {STAGES.map((s) => {
                 const stageRules = activeRules.filter((r) => r.stage === s);
@@ -374,6 +480,54 @@ function Progress() {
               })}
               {!activeRules.length && (
                 <p className="text-xs text-muted-foreground">No active routines yet.</p>
+              )}
+              {archivedRules.length > 0 && (
+                <details className="rounded-lg border p-3">
+                  <summary className="cursor-pointer text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Archived routines ({archivedRules.length})
+                  </summary>
+                  <div className="mt-3 divide-y rounded-lg border">
+                    {archivedRules.map((r) => (
+                      <div key={r.id} className="flex items-start justify-between gap-3 p-3">
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-sm font-medium text-muted-foreground">{r.title}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {r.stage} ·{" "}
+                            {r.weekdays
+                              .slice()
+                              .sort((a, b) => a - b)
+                              .map((d) => DAY_NAMES[d])
+                              .filter(Boolean)
+                              .join(", ")}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            className="cursor-pointer text-xs text-muted-foreground underline hover:text-foreground"
+                            onClick={() => void act({ id: r.id, restore: true }, "DELETE")}
+                          >
+                            Restore
+                          </button>
+                          <button
+                            type="button"
+                            className="cursor-pointer text-xs text-destructive underline hover:opacity-80"
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  `Permanently delete “${r.title}” and its completion history? This cannot be undone.`,
+                                )
+                              )
+                                void act({ id: r.id, permanent: true }, "DELETE");
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
               )}
             </div>
           </DialogContent>
