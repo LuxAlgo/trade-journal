@@ -16,7 +16,7 @@ interface AccountOption {
 /** Quick account switching; the full Filters panel still supports multiple accounts. */
 const STORAGE_KEY = "trade-journal:selected-accounts:v1";
 
-function readStoredAccounts(): string {
+export function readStoredAccounts(): string {
   if (typeof window === "undefined") return "";
   try {
     return window.localStorage.getItem(STORAGE_KEY) ?? "";
@@ -32,6 +32,17 @@ export function writeStoredAccounts(accountsValue: string) {
   } catch {
     // Ignore storage errors.
   }
+}
+
+export function resolveRestoredAccounts(
+  stored: string,
+  availableIds: ReadonlySet<string>,
+): string[] {
+  if (!stored) return [];
+  return stored
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => Boolean(id) && availableIds.has(id));
 }
 
 export function AccountSelector() {
