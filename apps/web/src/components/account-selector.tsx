@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FlaskConical, Settings2, WalletCards } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "./ui/select";
@@ -14,6 +14,26 @@ interface AccountOption {
 }
 
 /** Quick account switching; the full Filters panel still supports multiple accounts. */
+const STORAGE_KEY = "trade-journal:selected-accounts:v1";
+
+function readStoredAccounts(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeStoredAccounts(accountsValue: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, accountsValue);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function AccountSelector() {
   const router = useRouter();
   const pathname = usePathname();
@@ -21,7 +41,9 @@ export function AccountSelector() {
   const { data, error, refresh } = useApi<{ accounts: AccountOption[] }>("/api/accounts?summary=1");
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [demoError, setDemoError] = useState("");
-  const selected = params.get("accounts")?.split(",").filter(Boolean) ?? [];
+  const rawAccountsParam = params.get("accounts");
+  const selected = rawAccountsParam?.split(",").filter(Boolean) ?? [];
+  const restored = useRef(false);
   const accounts = data?.accounts.filter((a) => !a.archivedAt || selected.includes(a.id)) ?? [];
   const demo = accounts.find((a) => a.broker === "demo");
   const value = selected.length > 1 ? "multiple" : (selected[0] ?? "all");
@@ -31,7 +53,27 @@ export function AccountSelector() {
       : (accounts.find((a) => a.id === selected[0])?.name ??
         (selected.length ? "Selected account" : "All accounts"));
 
+  useEffect(() => {
+    if (!data?.accounts || restored.current) return;
+    restored.current = true;
+    if (rawAccountsParam !== null) {
+      writeStoredAccounts(rawAccountsParam);
+      return;
+    }
+    const stored = readStoredAccounts();
+    if (!stored) return;
+    const validIds = stored.split(",").filter((id) => data.accounts.some((a) => a.id === id));
+    if (!validIds.length) {
+      writeStoredAccounts("");
+      return;
+    }
+    const next = new URLSearchParams(params.toString());
+    next.set("accounts", validIds.join(","));
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+  }, [data?.accounts, params, pathname, rawAccountsParam, router]);
+
   function selectAccount(id: string) {
+    writeStoredAccounts(id === "all" ? "" : id);
     const next = new URLSearchParams(params.toString());
     if (id === "all") next.delete("accounts");
     else next.set("accounts", id);

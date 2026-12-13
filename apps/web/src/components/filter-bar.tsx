@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { FilterFields } from "./filter-fields";
 import { SlidersHorizontal } from "lucide-react";
-import { AccountSelector } from "./account-selector";
+import { AccountSelector, writeStoredAccounts } from "./account-selector";
 export const useFilters = () => {
   const params = useSearchParams();
   const { data } = useApi<{ timeZone: string }>("/api/settings");
@@ -60,6 +60,8 @@ export function FilterBar({ title, actions }: { title: string; actions?: React.R
     FILTER_KEYS.forEach((k) => next.delete(k));
     next.set("range", "custom");
     for (const [k, v] of Object.entries(draft)) if (v) next.set(k, v);
+    writeStoredAccounts(draft.accounts ?? "");
+    writeStoredAccounts(draft.accounts ?? "");
     router.replace(`${pathname}?${next}`);
     setOpen(false);
   };
