@@ -13,17 +13,25 @@ export interface RiskRule {
   target: number;
   mode: "price" | "percent";
 }
+export interface SymbolRule {
+  id: string;
+  accountId: string;
+  fromSymbol: string;
+  toSymbol: string;
+}
 export interface JournalDefaults {
   breakeven: number;
   breakevenMode: "money" | "percent";
   feeRules: FeeRule[];
   riskRules: RiskRule[];
+  symbolRules: SymbolRule[];
 }
 export const EMPTY_DEFAULTS: JournalDefaults = {
   breakeven: 0,
   breakevenMode: "money",
   feeRules: [],
   riskRules: [],
+  symbolRules: [],
 };
 export const matchesRule = (
   rule: { accountId: string; symbol: string },
@@ -57,12 +65,70 @@ export function defaultRisk(
   const sign = direction === "long" ? 1 : -1;
   return { stopLoss: entry - sign * r.stop * unit, profitTarget: entry + sign * r.target * unit };
 }
+export function mapSymbol(
+  symbol: string,
+  accountId: string | undefined,
+  defaults: JournalDefaults,
+): string {
+  const trimmed = symbol.trim().toUpperCase();
+  if (!trimmed) return trimmed;
+  const rule = (defaults?.symbolRules ?? []).find(
+    (r) =>
+      (!r.accountId || r.accountId === (accountId ?? "")) &&
+      r.fromSymbol.trim().toUpperCase() === trimmed &&
+      r.toSymbol.trim() !== "",
+  );
+  return rule ? rule.toSymbol.trim().toUpperCase() : trimmed;
+}
+
+export const TRADINGVIEW_OANDA_PRESET: ReadonlyArray<readonly [string, string]> = [
+  ["PEPPERSTONE:GER40", "DE30_EUR"],
+  ["GOMARKETS:DAX40", "DE30_EUR"],
+  ["IG:NASDAQ", "NAS100_USD"],
+  ["OANDA:XAUEUR", "XAU_EUR"],
+  ["PEPPERSTONE:XAUEUR", "XAU_EUR"],
+  ["OANDA:XAUUSD", "XAU_USD"],
+  ["CAPITALCOM:GOLD", "XAU_USD"],
+  ["PEPPERSTONE:XAUUSD", "XAU_USD"],
+  ["OANDA:XAGEUR", "XAG_EUR"],
+  ["CAPITALCOM:SILVER", "XAG_USD"],
+  ["CAPITALCOM:PLATINUM", "XPT_USD"],
+  ["OANDA:XPDUSD", "XPD_USD"],
+  ["OANDA:BCOUSD", "BCO_USD"],
+  ["FX:EURAUD", "EUR_AUD"],
+  ["OANDA:EURAUD", "EUR_AUD"],
+  ["FX:EURCHF", "EUR_CHF"],
+  ["FX:EURGBP", "EUR_GBP"],
+  ["OANDA:EURJPY", "EUR_JPY"],
+  ["FX:EURUSD", "EUR_USD"],
+  ["OANDA:EURUSD", "EUR_USD"],
+  ["FX:GBPUSD", "GBP_USD"],
+  ["FX:USDCAD", "USD_CAD"],
+  ["FX:USDCHF", "USD_CHF"],
+  ["FX:USDJPY", "USD_JPY"],
+  ["COINBASE:BTCUSD", "BTC_USD"],
+  ["BITSTAMP:ETHUSD", "ETH_USD"],
+  ["COINBASE:SOLUSD", "SOLUSDT"],
+  ["COINBASE:SUIUSD", "SUIUSDT"],
+  ["KRAKEN:DOGEUSD", "DOGEUSDT"],
+  ["KRAKEN:NEARUSD", "NEARUSDT"],
+  ["KRAKEN:XRPEUR", "XRPEUR"],
+  ["CRYPTO:JUPIUSD", "JUPUSDT"],
+  ["KRAKEN:JUPUSD.PM", "JUPUSDT"],
+];
 
 const isFinite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 const isText = (s: unknown, max: number): s is string => typeof s === "string" && s.length <= max;
 const onlyKeys = (value: object, allowed: readonly string[]) =>
   Object.keys(value).every((k) => allowed.includes(k));
-const DEFAULT_KEYS = ["breakeven", "breakevenMode", "feeRules", "riskRules"] as const;
+const DEFAULT_KEYS = [
+  "breakeven",
+  "breakevenMode",
+  "feeRules",
+  "riskRules",
+  "symbolRules",
+] as const;
+const SYMBOL_KEYS = ["id", "accountId", "fromSymbol", "toSymbol"] as const;
 const FEE_KEYS = ["id", "accountId", "symbol", "amount", "mode"] as const;
 const RISK_KEYS = ["id", "accountId", "symbol", "stop", "target", "mode"] as const;
 export const MAX_DEFAULT_RULES = 100;
@@ -137,12 +203,37 @@ export function parseJournalDefaults(
     target: r.target as number,
     mode: r.mode as RiskRule["mode"],
   }));
+  const rawSymbolRules = b.symbolRules ?? [];
+  if (!Array.isArray(rawSymbolRules) || rawSymbolRules.length > MAX_DEFAULT_RULES)
+    return { error: `Use at most ${MAX_DEFAULT_RULES} defaults per type.` };
+  const symbolRules: SymbolRule[] = [];
+  for (const r of rawSymbolRules) {
+    if (!r || typeof r !== "object" || Array.isArray(r))
+      return { error: "Each symbol mapping must be an object." };
+    if (!onlyKeys(r, SYMBOL_KEYS)) return { error: "A symbol mapping contains unknown fields." };
+    const rule = r as Record<string, unknown>;
+    if (
+      !isText(rule.id, 100) ||
+      !isText(rule.accountId, 100) ||
+      (rule.accountId && !accountExists(rule.accountId)) ||
+      !isText(rule.fromSymbol, 80) ||
+      !isText(rule.toSymbol, 80)
+    )
+      return { error: "Invalid symbol mapping rule." };
+    symbolRules.push({
+      id: rule.id,
+      accountId: rule.accountId,
+      fromSymbol: rule.fromSymbol,
+      toSymbol: rule.toSymbol,
+    });
+  }
   return {
     defaults: {
       breakeven: b.breakeven,
       breakevenMode: b.breakevenMode as JournalDefaults["breakevenMode"],
       feeRules,
       riskRules,
+      symbolRules,
     },
   };
 }
