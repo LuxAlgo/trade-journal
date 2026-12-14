@@ -8,6 +8,7 @@ import { cn, fmtMoney } from "@/lib/utils";
 import { Pnl } from "./pnl";
 import { MonetaryValue, usePrivacy } from "./privacy";
 import type { CalendarPnlPoint } from "@/lib/calendar-insights";
+import type { EconomicEvent } from "@/lib/economic-calendar";
 import { CalendarDayPreview } from "./calendar-day-preview";
 
 const compactFormatters = new Map<string, Intl.NumberFormat>();
@@ -36,11 +37,15 @@ export function CalendarPnl({
   currency = "USD",
   monetary = true,
   runningPnl,
+  economicEvents,
+  today,
 }: {
   calendar: CalendarMonth;
   currency?: string;
   monetary?: boolean;
   runningPnl?: Record<string, CalendarPnlPoint[]>;
+  economicEvents?: Record<string, EconomicEvent[]>;
+  today?: string;
 }) {
   const maxAbs = Math.max(
     1,
@@ -65,6 +70,8 @@ export function CalendarPnl({
             currency={currency}
             monetary={monetary}
             runningPnl={runningPnl}
+            economicEvents={economicEvents}
+            today={today}
           />
         ))}
       </div>
@@ -91,12 +98,16 @@ function CalendarWeekRow({
   currency,
   monetary,
   runningPnl,
+  economicEvents,
+  today,
 }: {
   week: CalendarMonth["weeks"][number];
   maxAbs: number;
   currency: string;
   monetary: boolean;
   runningPnl?: Record<string, CalendarPnlPoint[]>;
+  economicEvents?: Record<string, EconomicEvent[]>;
+  today?: string;
 }) {
   const search = useSearchParams();
   const privacy = usePrivacy();
@@ -105,6 +116,9 @@ function CalendarWeekRow({
       {week.days.map((day, dayIndex) => {
         if (!day) return <div key={dayIndex} className="journal-calendar-day rounded-md" />;
         const traded = day.trades > 0;
+        const isToday = today === day.date;
+        const dayEvents = economicEvents?.[day.date] ?? [];
+        const hasEvents = dayEvents.length > 0;
         const intensity = traded ? 0.1 + 0.38 * (Math.abs(day.netPnl) / maxAbs) : 0;
         const performance = !monetary
           ? "neutral"
@@ -118,13 +132,14 @@ function CalendarWeekRow({
             key={day.date}
             heading={day.date}
             content={
-              runningPnl ? (
+              runningPnl || hasEvents ? (
                 <CalendarDayPreview
-                  points={runningPnl[day.date] ?? []}
+                  points={runningPnl?.[day.date] ?? []}
                   total={day.netPnl}
                   trades={day.trades}
                   currency={currency}
                   monetary={monetary}
+                  events={dayEvents}
                 />
               ) : (
                 `${!monetary ? "Multiple currencies" : privacy ? "P&L hidden" : fmtMoney(day.netPnl, currency)} · ${day.trades} trades`
@@ -154,7 +169,15 @@ function CalendarWeekRow({
                   : undefined
               }
             >
-              <div className="text-muted-foreground">{Number(day.date.slice(8))}</div>
+              <div className="text-muted-foreground">
+                {isToday ? (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] font-semibold leading-none text-background">
+                    {Number(day.date.slice(8))}
+                  </span>
+                ) : (
+                  Number(day.date.slice(8))
+                )}
+              </div>
               {traded && (
                 <>
                   <div className="journal-calendar-full tnum font-medium">
@@ -175,6 +198,33 @@ function CalendarWeekRow({
                     {day.trades} trade{day.trades === 1 ? "" : "s"}
                   </div>
                 </>
+              )}
+              {hasEvents && (
+                <div className="mt-1.5 space-y-0.5 border-t border-border/50 pt-1">
+                  {dayEvents.slice(0, traded ? 2 : 3).map((event) => (
+                    <div
+                      key={event.id}
+                      className="flex items-center gap-1 truncate text-[10px] leading-tight"
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 shrink-0 rounded-full",
+                          event.impact === "High" ? "bg-loss" : "bg-amber-500",
+                        )}
+                      />
+                      <span className="shrink-0 font-medium text-muted-foreground tnum">
+                        {event.time}
+                      </span>
+                      <span className="shrink-0 font-semibold">{event.currency}</span>
+                      <span className="truncate text-muted-foreground">{event.title}</span>
+                    </div>
+                  ))}
+                  {dayEvents.length > (traded ? 2 : 3) && (
+                    <div className="text-[10px] leading-tight text-muted-foreground">
+                      +{dayEvents.length - (traded ? 2 : 3)} more
+                    </div>
+                  )}
+                </div>
               )}
             </Link>
           </HoverHint>
