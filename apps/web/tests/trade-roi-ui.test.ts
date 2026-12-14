@@ -5,7 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import TradesPage from "../src/app/trades/page";
 
 const state = vi.hoisted(() => ({ trades: [] as Record<string, unknown>[] }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/components/filter-bar", () => ({
   FilterBar: () => null,
   useFilters: () => ({ query: "" }),
