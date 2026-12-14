@@ -337,6 +337,20 @@ trades. Before correcting data:
 There is no automatic bulk time shift: files can use different zones, explicit
 offsets, and daylight-saving rules. A fixed hour adjustment is not reliable.
 
+## Symbol mapping
+
+Brokers and prop firms often export the same instrument under different suffixes or
+aliases (for example, `US30.cash`, `XAUUSD.pro`, or `MNQ1!`). Configure custom
+symbol aliases under **Settings → Symbol mapping** so imports normalize them into a
+single canonical symbol across analytics and charts:
+
+- Rules match case-insensitively on raw imported symbols and rewrite them during import
+  and preview.
+- Existing trades can be updated retroactively with **Apply to existing trades** when
+  adding or changing mapping rules.
+- Mapping rules are stored in SQLite and applied consistently across CSV uploads and
+  broker syncs.
+
 ## Sample file
 
 [`docs/samples/demo-trades-tradingview.csv`](samples/demo-trades-tradingview.csv) is a
