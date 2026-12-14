@@ -46,3 +46,14 @@ one-sided data, ties, empty views, rolling windows, leap months, filter intersec
 timezone boundaries, open positions, account isolation, and drill-down preservation.
 Browser checks should cover month navigation, filtering, inspection links, privacy,
 loading/failure/empty states, both themes, mobile widths, and reduced motion.
+
+## Economic Calendar Events
+
+The Calendar page can optionally overlay scheduled macroeconomic releases directly inside each day cell and inside the day hover preview (alongside Actual, Forecast, and Previous figures):
+
+- **Data source and caching:** `/api/economic-calendar` fetches monthly release schedules for major economies (`US`, `EU`, `GB`, `JP`, `DE`, `CH`, `CA`, `AU`, `NZ`), converts timestamps into the user's configured `timeZone`, and caches responses in memory for **2 hours** to keep outbound traffic minimal.
+- **Filtering and current-day indicator:** The header segmented control lets you switch between **High** impact events (`importance = 1`), **Med+** (`High` and `Medium`), or **Off**. The current date (`today`) is highlighted with a subtle badge on the day number.
+- **Graceful offline fallback:** Outbound requests use a 10-second timeout; if the upstream feed is unreachable or disabled, `/api/economic-calendar` returns an empty event list without affecting P&L calendar rendering.
+- **Environment overrides:**
+  - `ECONOMIC_CALENDAR_ENABLED=false` disables outbound economic calendar requests completely.
+  - `ECONOMIC_CALENDAR_URL` overrides the upstream JSON feed endpoint (supports both `{ result: [...] }` and flat array `[...]` payloads).

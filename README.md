@@ -77,6 +77,9 @@ docker compose up -d
 | `ANTHROPIC_BASE_URL` | Send Anthropic requests through a gateway or proxy (default `https://api.anthropic.com/v1`)              |
 | `OPENAI_BASE_URL`    | Send OpenAI requests through a gateway or proxy (default `https://api.openai.com/v1`)                    |
 
+| `ECONOMIC_CALENDAR_ENABLED` | Set to `false` to disable economic calendar overlay requests on the Calendar page (default `true`) |
+| `ECONOMIC_CALENDAR_URL` | Override the economic calendar JSON feed URL (see [`docs/calendar-insights.md`](docs/calendar-insights.md)) |
+
 Set these in the process environment or in `apps/web/.env.local` for local Next.js runs; the root [`.env.example`](.env.example) documents the optional values. For Docker, configure the service environment in [`docker-compose.yml`](docker-compose.yml).
 
 For AI, open **Settings → AI**, select **Anthropic** or **OpenAI**, enter your API key, and choose **Save AI settings**. OpenAI defaults to `gpt-4.1-mini`; you can enter another text model ID available to your account. Each provider keeps its own encrypted key and model choice. Existing Anthropic settings continue to work. An OpenAI-only environment setup selects OpenAI automatically; with both keys present, Anthropic remains the default until you save a provider choice. Environment keys override saved keys and must be changed on the server. Saving settings does not make a model request or verify account access.
