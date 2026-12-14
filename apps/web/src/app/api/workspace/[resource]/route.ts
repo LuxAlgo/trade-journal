@@ -86,13 +86,26 @@ export const POST = handler(async (request: Request, { params }: Context) => {
         b.weekdays.every((n: unknown) => Number.isInteger(n) && Number(n) >= 0 && Number(n) <= 6),
       "Select at least one weekday.",
     );
+    const weekdaysJson = JSON.stringify([...new Set(b.weekdays)]);
+    if (b.id !== undefined) {
+      requireValue(text(b.id, 200), "Invalid routine id.");
+      requireValue(
+        db.select().from(progressRules).where(eq(progressRules.id, b.id)).get(),
+        "Routine not found.",
+      );
+      db.update(progressRules)
+        .set({ title: b.title.trim(), stage: b.stage, weekdaysJson })
+        .where(eq(progressRules.id, b.id))
+        .run();
+      return ok({ id: b.id });
+    }
     const id = newId();
     db.insert(progressRules)
       .values({
         id,
         title: b.title.trim(),
         stage: b.stage,
-        weekdaysJson: JSON.stringify([...new Set(b.weekdays)]),
+        weekdaysJson,
         createdAt: today(),
       })
       .run();
@@ -159,9 +172,17 @@ export const DELETE = handler(async (request: Request, { params }: Context) => {
   const b = await request.json();
   requireValue(text(b.id, 200), "Invalid id.");
   if (resource === "templates") db.delete(noteTemplates).where(eq(noteTemplates.id, b.id)).run();
-  else if (resource === "progress")
-    db.update(progressRules).set({ archivedAt: today() }).where(eq(progressRules.id, b.id)).run();
-  else if (resource === "missed")
+  else if (resource === "progress") {
+    if (b.permanent) {
+      db.delete(progressChecks).where(eq(progressChecks.ruleId, b.id)).run();
+      db.delete(progressRules).where(eq(progressRules.id, b.id)).run();
+    } else {
+      db.update(progressRules)
+        .set({ archivedAt: b.restore ? null : today() })
+        .where(eq(progressRules.id, b.id))
+        .run();
+    }
+  } else if (resource === "missed")
     db.update(missedTrades)
       .set({ archivedAt: b.restore ? null : nowIso() })
       .where(eq(missedTrades.id, b.id))
