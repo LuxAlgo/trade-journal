@@ -40,6 +40,7 @@ Two validation tiers:
 | TradingView (strategy list)        | trades → reconstructed fills | `List of trades` headers              | ☐ (fixtures)  | ☐         |
 | XTB xStation (account `.xlsx`)     | closed trades + open lots    | Closed Positions header               | ☐ (fixtures)  | ✅ (#42)  |
 | Hyperliquid (trade history)        | perpetual fills              | `coin`/`dir`/`px`/`closedPnl` headers | ☐             | ✅ (#53)  |
+| cTrader (account statement)        | trades → reconstructed fills | `Opening direction` header            | ☐             | ✅        |
 | Generic (column mapper)            | fills                        | user-mapped                           | n/a           | n/a       |
 
 ¹ [TradeNote community broker parsers](https://github.com/Eleven-Trading/TradeNote/blob/main/src/utils/brokers.js):
@@ -143,6 +144,30 @@ first synced fill and leaves everything from then on to sync. If none of the fil
 fills in the synced period match a synced fill, the statement timezone or the wallet
 is wrong, and nothing is saved. A fill in the same second as the first synced fill,
 but before it, cannot be told apart from synced fills and is left out.
+
+## cTrader account statements
+
+Upload the account statement cTrader exports as `.csv`. Each row is one closed
+position, or the closed part of one, with `Opening direction`, `Opening time`,
+`Closing time`, `Closing Quantity`, `Gross` and `Net` columns.
+
+- Each row becomes an entry fill and an exit fill at the reported prices. **Gross** is
+  kept as reported, because lot sizes differ by symbol and P&L is converted to the
+  account currency. The difference between Gross and **Net** (swaps, commission and
+  conversion fee) is the fee. If swaps add up to a credit, Net is kept as the result
+  with no fee.
+- Times use the UTC offset in the column headers, such as `Opening time (UTC+11)`. The
+  statement timezone applies only if the headers state no offset.
+- Dates are read day first (`01/12/2026` is December 1), as cTrader writes them. A file
+  whose dates only work month first is read that way. If every date fits both orders,
+  the preview says so.
+- The file has no position ID. Rows with the same symbol, direction, opening time and
+  entry price are treated as partial closes of one position. Other positions stay
+  separate, even when they overlap or hedge each other.
+- The same or a later overlapping export of the account adds only new positions.
+- Quantities are stored in lots. Open positions are not in the file, and the balance
+  column is not imported.
+- If a row cannot be read, nothing is imported.
 
 ## NinjaTrader execution exports
 
