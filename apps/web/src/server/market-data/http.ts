@@ -32,7 +32,7 @@ export async function readJson(
   url: string,
   headers: Record<string, string> = {},
   signal?: AbortSignal,
-  options: { cache?: boolean; timeoutMs?: number } = {},
+  options: { cache?: boolean; timeoutMs?: number; body?: string } = {},
 ): Promise<unknown> {
   try {
     return await marketTransport.read(url, headers, signal, options);

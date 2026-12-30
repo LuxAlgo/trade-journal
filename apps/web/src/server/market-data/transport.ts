@@ -71,7 +71,7 @@ export function createMarketTransport({ minIntervalMs = 350 } = {}) {
     url: string,
     headers: Record<string, string> = {},
     signal?: AbortSignal,
-    options: { cache?: boolean; timeoutMs?: number } = {},
+    options: { cache?: boolean; timeoutMs?: number; body?: string } = {},
   ): Promise<unknown> => {
     signal?.throwIfAborted();
     const host = new URL(url).host;
@@ -80,7 +80,7 @@ export function createMarketTransport({ minIntervalMs = 350 } = {}) {
       .update(host + identity)
       .digest("hex");
     const key = createHash("sha256")
-      .update(url + identity)
+      .update(url + identity + (options.body === undefined ? "" : "\nPOST\n" + options.body))
       .digest("hex");
     const cached = options.cache !== false && cache.get(key);
     if (cached && cached.expires > Date.now()) {
@@ -104,6 +104,7 @@ export function createMarketTransport({ minIntervalMs = 350 } = {}) {
         if ((cooldowns.get(scope) ?? 0) > Date.now())
           throw new MarketDataError("Market data rate limit reached. Try again later.");
         const response = await fetch(url, {
+          ...(options.body === undefined ? {} : { method: "POST", body: options.body }),
           headers,
           redirect: "error",
           cache: "no-store",

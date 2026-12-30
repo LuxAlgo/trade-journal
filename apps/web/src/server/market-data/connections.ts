@@ -5,6 +5,7 @@ import { providerInfo } from "@/lib/market-providers";
 import { londonStrategicEdge } from "./london-strategic-edge";
 import { alpaca } from "./alpaca";
 import { binance, coinbase } from "./public-crypto";
+import { hyperliquid } from "./hyperliquid";
 import { oanda } from "./oanda";
 import { csvDatasets, marketCsv } from "./csv";
 import { MarketDataError, type MarketDataProvider } from "./provider";
@@ -13,6 +14,7 @@ const providers: MarketDataProvider[] = [
   alpaca,
   binance,
   coinbase,
+  hyperliquid,
   oanda,
   marketCsv,
 ].sort((a, b) => a.name.localeCompare(b.name));
