@@ -65,6 +65,16 @@ export const MARKET_PROVIDERS: ProviderInfo[] = [
     fields: [],
   },
   {
+    id: "hyperliquid",
+    name: "Hyperliquid",
+    mode: "public",
+    description:
+      "Public Hyperliquid perpetual candles, including HIP-3 markets. No API key required. Approximately the most recent 5,000 candles are available per interval.",
+    symbolHint:
+      "Use the exact case-sensitive symbol, such as BTC, kPEPE or xyz:TSLA. The collateral currency must match the account currency for estimates.",
+    fields: [],
+  },
+  {
     id: "oanda",
     name: "OANDA",
     mode: "credentials",

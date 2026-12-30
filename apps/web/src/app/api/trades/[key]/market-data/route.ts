@@ -65,6 +65,11 @@ export const POST = handler(
           row.assetClass == null || row.assetClass === "crypto",
           "This provider supplies spot crypto candles only. Choose a crypto trade.",
         );
+      if (provider.id === "hyperliquid")
+        requireValue(
+          row.assetClass == null || ["crypto", "futures"].includes(row.assetClass),
+          "This provider supplies Hyperliquid perpetual candles. Choose a crypto or futures trade.",
+        );
       if (provider.id === "alpaca")
         requireValue(
           row.assetClass == null ||
